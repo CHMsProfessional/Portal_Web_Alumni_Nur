@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../utils/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Select from "react-select";
@@ -54,33 +55,6 @@ const getTipoLabel = (tipo: DocumentoRequest["tipo"]): string => {
     }
 };
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object" &&
-        (error as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (error as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") {
-            return data;
-        }
-
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "Ocurrió un error inesperado al procesar la respuesta del servidor.";
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const getFileNameFromUrl = (value?: string | null): string => {
     if (!value) return "Archivo existente";
@@ -400,7 +374,7 @@ const DocumentosFormPage = () => {
                             {error && (
                                 <div className="documento-form-alert">
                                     <FaInfoCircle />
-                                    <pre>{error}</pre>
+                                    <p role="alert">{error}</p>
                                 </div>
                             )}
 

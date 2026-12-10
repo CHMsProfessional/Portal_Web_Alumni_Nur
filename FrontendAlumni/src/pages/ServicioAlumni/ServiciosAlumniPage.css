@@ -10,7 +10,7 @@
 .servicios-home-nur-hero {
     position: relative;
     overflow: hidden;
-    padding: 3rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     background:
         linear-gradient(135deg, rgba(92, 13, 21, 0.94) 0%, rgba(34, 24, 52, 0.92) 46%, rgba(11, 18, 33, 0.96) 100%);
@@ -448,10 +448,6 @@
 }
 
 @media (max-width: 992px) {
-    .servicios-home-nur-hero {
-        padding: 2.7rem 0 1.8rem;
-    }
-
     .servicios-home-nur-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -478,7 +474,8 @@
     }
 
     .servicios-home-nur-stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .servicio-nur-card__header,

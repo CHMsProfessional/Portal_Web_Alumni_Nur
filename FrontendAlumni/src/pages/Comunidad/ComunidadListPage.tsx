@@ -1,3 +1,4 @@
+import CoverImage from "../../components/CoverImage";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Spinner } from "react-bootstrap";
@@ -25,7 +26,6 @@ import { Comunidad } from "../../models/Comunidad/Comunidad";
 import { ComunidadService } from "../../services/alumni/ComunidadService";
 import { Routes } from "../../routes/CONSTANTS";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 const formatearFecha = (fecha?: string | null): string => {
     if (!fecha) return "Sin fecha";
@@ -423,8 +423,8 @@ const ComunidadListPage = () => {
                                     <div className="col-12 col-md-6 col-xl-4" key={comunidad.id}>
                                         <article className="comunidad-admin-card animate__animated animate__fadeInUp">
                                             <div className="comunidad-admin-card__media">
-                                                <img
-                                                    src={comunidad.imagen_portada || placeholderImg}
+                                                <CoverImage category="comunidades"
+                                                    src={comunidad.imagen_portada}
                                                     alt={comunidad.nombre || "Comunidad"}
                                                     className="comunidad-admin-card__image"
                                                 />

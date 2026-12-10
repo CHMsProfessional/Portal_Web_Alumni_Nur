@@ -20,6 +20,7 @@ def build_user_from_payload(payload):
     return SimpleNamespace(
         is_authenticated=user_id is not None,
         id=user_id,
+        alumni_id=_safe_int(payload.get("user_alumni_id")),
         username=payload.get("username", ""),
         is_admin=bool(payload.get("is_admin", False)),
     )
@@ -69,6 +70,8 @@ class JWTWebSocketMiddleware:
 
         try:
             payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
+            if payload.get("token_type") != "access":
+                raise jwt.InvalidTokenError("Se requiere un token de acceso.")
             payload["user_id"] = _safe_int(payload.get("user_id"))
 
             if payload["user_id"] is None:

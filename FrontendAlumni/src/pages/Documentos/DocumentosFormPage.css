@@ -23,7 +23,7 @@
 .documento-form-hero {
     position: relative;
     overflow: hidden;
-    padding: 3.2rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -523,10 +523,6 @@
 }
 
 @media (max-width: 992px) {
-    .documento-form-hero {
-        padding: 3rem 0 2rem;
-    }
-
     .documento-form-hero__content {
         grid-template-columns: 1fr;
         align-items: flex-start;

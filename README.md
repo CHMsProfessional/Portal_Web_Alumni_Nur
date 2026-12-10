@@ -89,6 +89,14 @@ Rutas típicas:
 - Content API base: `http://localhost:8901/api/`
 - Media (Content): `http://localhost:8901/media/`
 
+## Asistente Alumni NUR
+
+Los usuarios con sesión iniciada pueden conversar con el agente desde el botón flotante del portal. La API de contenido llama a Microsoft Foundry y guarda cada conversación por separado en PostgreSQL. «Historial» permite retomar un hilo anterior y «Nuevo chat» inicia otro. La primera pregunta identifica cada hilo hasta que su propietario lo renombra. Desde el historial también puede eliminarlo con confirmación. Si Foundry pierde la referencia remota o cambia la versión del agente, el portal reconstruye el contexto con hasta los 20 intercambios más recientes de ese hilo (24 000 caracteres). El historial completo se puede leer por páginas. El agente consulta el nombre, la carrera y las inscripciones de la cuenta autenticada cuando la pregunta lo requiere. Puede consultar la ficha abierta, buscar cursos y noticias visibles, y recomendar cursos abiertos que la persona aún no cursa a partir de sus intereses y su perfil académico. La inscripción se confirma en la ficha habitual del curso. La definición de las herramientas y las instrucciones está en `AgenteFoundry/alumni-portal.json`.
+
+Los adjuntos de los chats de comunidad se entregan con enlaces temporales.
+
+Configura `AZURE_EXISTING_AIPROJECT_ENDPOINT` y `AZURE_EXISTING_AGENT_ID` en el entorno de la API de contenido. Para Alumni NUR se utiliza `AlumniNur:5`. Windows puede autenticarse con la sesión de Azure CLI. Docker admite `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` y `AZURE_CLIENT_SECRET` en el `.env` local. En Azure se puede usar identidad administrada con permisos sobre el proyecto de Foundry. Usa una `DJANGO_SECRET_KEY` aleatoria común a ambas APIs. El frontend solo necesita las direcciones del portal.
+
 ## Desarrollo local (sin Docker)
 
 Si prefieres correr servicios en tu máquina (útil para debug), cada API Django tiene su propio `requirements.txt`.

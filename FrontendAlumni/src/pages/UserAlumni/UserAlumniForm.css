@@ -1,7 +1,7 @@
 .user-form-page {
     position: relative;
     min-height: 100%;
-    padding: 2.25rem 0 3rem;
+    padding: var(--page-hero-top) 0 2rem;
     color: var(--color-text, #e5eef7);
     overflow: hidden;
 }

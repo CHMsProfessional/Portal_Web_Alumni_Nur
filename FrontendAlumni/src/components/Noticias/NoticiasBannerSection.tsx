@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { FaArrowLeft, FaArrowRight, FaNewspaper, FaPlus } from "react-icons/fa6";
 
 import "./NoticiasBannerSection.css";
@@ -38,37 +38,8 @@ const NoticiasBannerSection = ({
 }: NoticiasBannerSectionProps) => {
     const sliderRef = useRef<HTMLDivElement | null>(null);
 
-    const noticiasOrdenadas = useMemo(() => {
-        return [...(noticias ?? [])].sort((a, b) => {
-            if ((a.destacado ?? false) !== (b.destacado ?? false)) {
-                return a.destacado ? -1 : 1;
-            }
-
-            const ordenA = a.orden ?? Number.MAX_SAFE_INTEGER;
-            const ordenB = b.orden ?? Number.MAX_SAFE_INTEGER;
-
-            if (ordenA !== ordenB) {
-                return ordenA - ordenB;
-            }
-
-            const fechaA = a.fecha_publicacion
-                ? new Date(a.fecha_publicacion).getTime()
-                : a.fecha_actualizacion
-                    ? new Date(a.fecha_actualizacion).getTime()
-                    : 0;
-
-            const fechaB = b.fecha_publicacion
-                ? new Date(b.fecha_publicacion).getTime()
-                : b.fecha_actualizacion
-                    ? new Date(b.fecha_actualizacion).getTime()
-                    : 0;
-
-            return fechaB - fechaA;
-        });
-    }, [noticias]);
-
-    const featured = noticiasOrdenadas.length > 0 ? noticiasOrdenadas[0] : null;
-    const compactItems = noticiasOrdenadas.slice(1, 1 + maxCompactItems);
+    const featured = noticias.length > 0 ? noticias[0] : null;
+    const compactItems = noticias.slice(1, 1 + maxCompactItems);
 
     const scrollSlider = (direction: "left" | "right") => {
         if (!sliderRef.current) return;

@@ -1,4 +1,6 @@
+import CoverImage from "../../components/CoverImage";
 /* eslint-disable react-hooks/exhaustive-deps */
+import { getErrorMessage } from "../../utils/errors";
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Form, Modal, Spinner } from "react-bootstrap";
@@ -37,45 +39,8 @@ import { UsuarioPerfil } from "../../models/Usuario/UsuarioPerfil";
 import { ComunidadService } from "../../services/alumni/ComunidadService";
 import { ConversacionComunidadService } from "../../services/alumni/ConversacionComunidadService";
 import {UserAlumniService} from "../../services/alumni/UserAlumniService";
-import { resolveEnvUrl } from "../../utils/runtimeUrls";
 
-const placeholderImg = "/placeholder-comunidad.png";
-const CONTENT_MEDIA_URL = resolveEnvUrl(import.meta.env.VITE_CONTENT_MEDIA_URL ?? "");
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object" &&
-        (error as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (error as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") {
-            return data;
-        }
-
-        if (typeof data === "object" && data !== null) {
-            const detail = (data as Record<string, unknown>).detail;
-            if (typeof detail === "string") {
-                return detail;
-            }
-
-            try {
-                return JSON.stringify(data, null, 2);
-            } catch {
-                return "Ocurrió un error inesperado al procesar la respuesta.";
-            }
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const formatDate = (value?: string | null): string => {
     if (!value) return "Sin fecha";
@@ -99,19 +64,6 @@ const truncate = (value?: string | null, max = 180): string => {
 };
 
 const normalizeText = (value?: string | null): string => value?.trim() ?? "";
-
-const resolveConversationImage = (value?: string | null): string => {
-    const normalized = normalizeText(value);
-
-    if (!normalized) return placeholderImg;
-    if (normalized.startsWith("http://") || normalized.startsWith("https://")) {
-        return normalized;
-    }
-    if (normalized.startsWith("/placeholder")) return normalized;
-    if (!CONTENT_MEDIA_URL) return normalized;
-
-    return `${CONTENT_MEDIA_URL}${normalized}`;
-};
 
 type EstadoFiltro = "TODAS" | EstadoConversacion;
 
@@ -550,8 +502,7 @@ const ComunidadConversacionesPage = () => {
                                 <div>
                                     <h2>Listado de conversaciones</h2>
                                     <p>
-                                        Selecciona una conversación para entrar al canal específico
-                                        del nuevo flujo por conversación.
+                                        Selecciona una conversación.
                                     </p>
                                 </div>
 
@@ -559,7 +510,7 @@ const ComunidadConversacionesPage = () => {
                                     <span className="comunidad-conversaciones-main__hint">
                                         {refreshing
                                             ? "Actualizando datos..."
-                                            : "Estado sincronizado con el backend"}
+                                            : ""}
                                     </span>
                                 </div>
                             </div>
@@ -588,11 +539,7 @@ const ComunidadConversacionesPage = () => {
                                 <div className="comunidad-conversaciones-grid">
                                     {conversacionesFiltradas.map((conversacion) => {
                                         const abierta = conversacion.estado === "ABIERTA";
-                                        const imageUrl = resolveConversationImage(
-                                            typeof conversacion.imagen === "string"
-                                                ? conversacion.imagen
-                                                : null
-                                        );
+                                        const imageUrl = typeof conversacion.imagen === "string" ? conversacion.imagen : null;
 
                                         return (
                                             <article
@@ -600,7 +547,7 @@ const ComunidadConversacionesPage = () => {
                                                 className="comunidad-conversaciones-card"
                                             >
                                                 <div className="comunidad-conversaciones-card__media">
-                                                    <img
+                                                    <CoverImage category="conversaciones"
                                                         src={imageUrl}
                                                         alt={conversacion.titulo || "Conversación"}
                                                     />

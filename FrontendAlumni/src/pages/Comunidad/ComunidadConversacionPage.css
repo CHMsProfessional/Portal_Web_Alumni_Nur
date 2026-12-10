@@ -31,7 +31,7 @@
 .comunidad-conversacion-hero {
     position: relative;
     overflow: hidden;
-    padding: 3rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -79,23 +79,8 @@
 }
 
 .comunidad-conversacion-hero__left {
-    flex: 1 1 560px;
+    flex: 1 1 22rem;
     min-width: min(100%, 320px);
-}
-
-.comunidad-conversacion-hero__eyebrow {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding: 0.45rem 0.9rem;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.48);
-    color: #e2e8f0;
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    font-size: 0.86rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    margin-bottom: 1rem;
 }
 
 .comunidad-conversacion-hero__title {
@@ -117,8 +102,8 @@
 .comunidad-conversacion-hero__chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 1.35rem;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
 }
 
 .comunidad-conversacion-hero__chip,
@@ -126,7 +111,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
-    padding: 0.72rem 1rem;
+    padding: 0.5rem 0.75rem;
     border-radius: 999px;
     font-size: 0.9rem;
     font-weight: 700;
@@ -180,11 +165,11 @@
     gap: 0.75rem;
     align-items: center;
     justify-content: flex-end;
-    flex: 0 1 520px;
+    flex: 0 1 auto;
 }
 
 .comunidad-conversacion-content {
-    margin-top: -1rem;
+    margin-top: 0.75rem;
     position: relative;
     z-index: 2;
 }
@@ -331,8 +316,7 @@
 
 .comunidad-conversacion-chat__messages {
     padding: 1.2rem 1.35rem;
-    min-height: 430px;
-    max-height: 62vh;
+    height: clamp(10rem, 33dvh, 24rem);
     overflow-y: auto;
     overflow-x: hidden;
     scroll-behavior: smooth;
@@ -356,7 +340,7 @@
 }
 
 .comunidad-conversacion-chat__empty {
-    min-height: 340px;
+    min-height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -501,7 +485,7 @@
 .comunidad-conversacion-chat__input {
     width: 100%;
     resize: vertical;
-    min-height: 120px;
+    min-height: 3.5rem;
     border-radius: 18px;
     border: 1px solid rgba(71, 85, 105, 0.72);
     padding: 0.95rem 1rem;
@@ -525,7 +509,7 @@
 }
 
 .comunidad-conversacion-chat__input::placeholder {
-    color: #64748b;
+    color: #94a3b8;
 }
 
 .comunidad-conversacion-chat__actions {
@@ -540,7 +524,11 @@
 .comunidad-conversacion-chat__actions small {
     color: #94a3b8;
     line-height: 1.55;
-    max-width: 640px;
+    max-width: 100%;
+}
+
+.comunidad-conversacion-chat__actions input[type="file"] {
+    max-width: 100%;
 }
 
 .comunidad-conversacion-state {
@@ -609,12 +597,8 @@
 }
 
 @media (max-width: 767px) {
-    .comunidad-conversacion-hero {
-        padding: 2.35rem 0 1.5rem;
-    }
-
     .comunidad-conversacion-content {
-        margin-top: -0.7rem;
+        margin-top: 0.5rem;
     }
 
     .comunidad-conversacion-chat__header,
@@ -623,11 +607,6 @@
     .comunidad-conversacion-sideCard {
         padding-left: 1rem;
         padding-right: 1rem;
-    }
-
-    .comunidad-conversacion-chat__messages {
-        min-height: 340px;
-        max-height: 56vh;
     }
 
     .comunidad-conversacion-message__bubble {
@@ -649,7 +628,7 @@
     }
 
     .comunidad-conversacion-hero__actions .nur-btn {
-        width: 100%;
+        flex: 1 1 auto;
         justify-content: center;
     }
 }

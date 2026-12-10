@@ -1,5 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable react-hooks/exhaustive-deps */
+import CoverImage from "../../components/CoverImage";
+import { getErrorMessage } from "../../utils/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "animate.css";
@@ -23,45 +23,13 @@ import { Routes } from "../../routes/CONSTANTS";
 import type { Comunidad } from "../../models/Comunidad/Comunidad";
 import type { ConversacionComunidad } from "../../models/Comunidad/ConversacionComunidad";
 import type { Noticia } from "../../models/Noticia/Noticia";
-import type { UsuarioPerfil } from "../../models/Usuario/UsuarioPerfil";
 
 import { AuthService } from "../../services/alumni/AuthService";
 import { ComunidadService } from "../../services/alumni/ComunidadService";
-import { ConversacionComunidadService } from "../../services/alumni/ConversacionComunidadService";
-import { NoticiaService } from "../../services/alumni/NoticiaService";
-import UserAlumniService from "../../services/alumni/UserAlumniService";
 
 import NoticiasBannerSection from "../../components/Noticias/NoticiasBannerSection";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object" &&
-        (error as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (error as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") {
-            return data;
-        }
-
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "Ocurrió un error inesperado al procesar la respuesta.";
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const formatDate = (value?: string | null): string => {
     if (!value) return "Sin fecha";
@@ -94,206 +62,33 @@ const ComunidadHubPage = () => {
     const [comunidad, setComunidad] = useState<Comunidad | null>(null);
     const [noticias, setNoticias] = useState<Noticia[]>([]);
     const [conversaciones, setConversaciones] = useState<ConversacionComunidad[]>([]);
-    const [perfil, setPerfil] = useState<UsuarioPerfil | null>(null);
 
     const [loadingHub, setLoadingHub] = useState<boolean>(true);
-    const [loadingNoticias, setLoadingNoticias] = useState<boolean>(true);
-    const [loadingConversaciones, setLoadingConversaciones] = useState<boolean>(true);
 
     const [errorHub, setErrorHub] = useState<string>("");
-    const [errorNoticias, setErrorNoticias] = useState<string>("");
-    const [errorConversaciones, setErrorConversaciones] = useState<string>("");
 
     const isAdmin = AuthService.isAdmin();
     const isAuthenticated = AuthService.isAuthenticated();
 
     useEffect(() => {
-        if (!comunidadId || Number.isNaN(comunidadId)) {
-            setErrorHub("No se pudo identificar la comunidad solicitada.");
-            setLoadingHub(false);
-            setLoadingNoticias(false);
-            setLoadingConversaciones(false);
-            return;
-        }
-
-        let mounted = true;
-
-        const ordenarNoticias = (items: Noticia[]): Noticia[] => {
-            return [...items].sort((a, b) => {
-                if ((a.destacado ?? false) !== (b.destacado ?? false)) {
-                    return a.destacado ? -1 : 1;
-                }
-
-                const ordenA = a.orden ?? Number.MAX_SAFE_INTEGER;
-                const ordenB = b.orden ?? Number.MAX_SAFE_INTEGER;
-                if (ordenA !== ordenB) {
-                    return ordenA - ordenB;
-                }
-
-                const fechaA = a.fecha_publicacion
-                    ? new Date(a.fecha_publicacion).getTime()
-                    : a.fecha_actualizacion
-                        ? new Date(a.fecha_actualizacion).getTime()
-                        : 0;
-
-                const fechaB = b.fecha_publicacion
-                    ? new Date(b.fecha_publicacion).getTime()
-                    : b.fecha_actualizacion
-                        ? new Date(b.fecha_actualizacion).getTime()
-                        : 0;
-
-                return fechaB - fechaA;
-            });
-        };
-
-        const ordenarConversaciones = (items: ConversacionComunidad[]): ConversacionComunidad[] => {
-            return [...items].sort((a, b) => {
-                const fechaA = a.ultimo_mensaje_at
-                    ? new Date(a.ultimo_mensaje_at).getTime()
-                    : a.fecha_actualizacion
-                        ? new Date(a.fecha_actualizacion).getTime()
-                        : a.fecha_creacion
-                            ? new Date(a.fecha_creacion).getTime()
-                            : 0;
-
-                const fechaB = b.ultimo_mensaje_at
-                    ? new Date(b.ultimo_mensaje_at).getTime()
-                    : b.fecha_actualizacion
-                        ? new Date(b.fecha_actualizacion).getTime()
-                        : b.fecha_creacion
-                            ? new Date(b.fecha_creacion).getTime()
-                            : 0;
-
-                return fechaB - fechaA;
-            });
-        };
-
-        const cargarPerfil = async (): Promise<void> => {
-            if (!isAuthenticated) return;
-
-            try {
-                const user = await UserAlumniService.loadPerfilCompleto();
-                if (!mounted) return;
-                setPerfil(user ?? null);
-            } catch (error) {
-                console.warn("No se pudo cargar el perfil del usuario en el hub:", error);
-            }
-        };
-
-        const cargarHub = async (): Promise<void> => {
-            setLoadingHub(true);
-            setErrorHub("");
-
-            try {
-                let data: Comunidad | null = null;
-
-                if (typeof (ComunidadService as any).getHub === "function") {
-                    const hubResponse = await (ComunidadService as any).getHub(comunidadId);
-                    data = hubResponse?.comunidad ?? hubResponse ?? null;
-                } else if (typeof (ComunidadService as any).getById === "function") {
-                    data = await (ComunidadService as any).getById(comunidadId);
-                } else if (typeof (ComunidadService as any).get === "function") {
-                    data = await (ComunidadService as any).get(comunidadId);
-                }
-
-                if (!mounted) return;
-                setComunidad(data ?? null);
-            } catch (error) {
-                console.error("Error cargando comunidad hub:", error);
-                if (!mounted) return;
-                setErrorHub(getErrorMessage(error));
-            } finally {
-                if (mounted) {
-                    setLoadingHub(false);
-                }
-            }
-        };
-
-        const cargarNoticias = async (): Promise<void> => {
-            setLoadingNoticias(true);
-            setErrorNoticias("");
-
-            try {
-                let items: Noticia[] = [];
-
-                if (typeof (NoticiaService as any).list === "function") {
-                    const response = await (NoticiaService as any).list();
-                    items = Array.isArray(response) ? response : [];
-                }
-
-                const ahora = new Date().getTime();
-
-                const filtradas = items.filter((item) => {
-                    const esDeComunidad = Number(item.comunidad) === comunidadId;
-                    const destinoOk = item.destino === "COMUNIDAD" || item.comunidad === comunidadId;
-                    const publicada = item.publicado === true;
-
-                    const inicio = item.fecha_inicio_publicacion
-                        ? new Date(item.fecha_inicio_publicacion).getTime()
-                        : null;
-
-                    const fin = item.fecha_fin_publicacion
-                        ? new Date(item.fecha_fin_publicacion).getTime()
-                        : null;
-
-                    const dentroVentana =
-                        (inicio === null || inicio <= ahora) &&
-                        (fin === null || fin >= ahora);
-
-                    return esDeComunidad && destinoOk && publicada && dentroVentana;
-                });
-
-                if (!mounted) return;
-                setNoticias(ordenarNoticias(filtradas));
-            } catch (error) {
-                console.error("Error cargando noticias de comunidad:", error);
-                if (!mounted) return;
-                setErrorNoticias(getErrorMessage(error));
-            } finally {
-                if (mounted) {
-                    setLoadingNoticias(false);
-                }
-            }
-        };
-
-        const cargarConversaciones = async (): Promise<void> => {
-            setLoadingConversaciones(true);
-            setErrorConversaciones("");
-
-            try {
-                let items: ConversacionComunidad[] = [];
-
-                if (typeof (ConversacionComunidadService as any).listByComunidad === "function") {
-                    items = await (ConversacionComunidadService as any).listByComunidad(comunidadId);
-                } else if (typeof (ConversacionComunidadService as any).list === "function") {
-                    const response = await (ConversacionComunidadService as any).list();
-                    items = (Array.isArray(response) ? response : []).filter(
-                        (item) => Number(item.comunidad) === comunidadId
-                    );
-                }
-
-                if (!mounted) return;
-                setConversaciones(ordenarConversaciones(items).slice(0, 6));
-            } catch (error) {
-                console.error("Error cargando conversaciones del hub:", error);
-                if (!mounted) return;
-                setErrorConversaciones(getErrorMessage(error));
-            } finally {
-                if (mounted) {
-                    setLoadingConversaciones(false);
-                }
-            }
-        };
-
-        void cargarPerfil();
-        void cargarHub();
-        void cargarNoticias();
-        void cargarConversaciones();
-
-        return () => {
-            mounted = false;
-        };
-    }, [comunidadId, isAuthenticated]);
+        let active = true;
+        setLoadingHub(true);
+        setErrorHub("");
+        setComunidad(null);
+        setNoticias([]);
+        setConversaciones([]);
+        ComunidadService.hub(comunidadId).then((data) => {
+            if (!active) return;
+            setComunidad(data.comunidad);
+            setNoticias(data.noticias);
+            setConversaciones(data.conversaciones);
+        }).catch((error: unknown) => {
+            if (active) setErrorHub(getErrorMessage(error));
+        }).finally(() => {
+            if (active) setLoadingHub(false);
+        });
+        return () => { active = false; };
+    }, [comunidadId]);
 
     const resumenStats = useMemo(
         () => [
@@ -321,8 +116,10 @@ const ComunidadHubPage = () => {
         [conversaciones]
     );
 
-    const puedeCrearConversacion = isAdmin || comunidad?.puede_crear_conversacion;
-    const puedeCrearNoticia = isAdmin || comunidad?.puede_publicar_noticia;
+    const puedeCrearConversacion = comunidad?.puede_crear_conversacion;
+    const puedeCrearNoticia = isAdmin;
+    const puedeLeer = Boolean(comunidad && (isAdmin || comunidad.pertenece_usuario_actual));
+    const carreraNombre = AuthService.getCarreraNombre();
 
     const handleCrearNoticia = () => {
         navigate(Routes.ADMIN.NOTICIAS.CREATE, {
@@ -343,7 +140,7 @@ const ComunidadHubPage = () => {
         navigate(Routes.COMUNIDAD.CONVERSACION_PARAM(comunidadId, conversacionId));
     };
 
-    const imagenPortada = comunidad?.imagen_portada || placeholderImg;
+    const imagenPortada = comunidad?.imagen_portada;
 
     return (
         <div className="comunidad-hub-page">
@@ -393,6 +190,7 @@ const ComunidadHubPage = () => {
                                         "Espacio de noticias, conversación y participación para la comunidad alumni."}
                                 </p>
 
+                                {puedeLeer ? (
                                 <div className="comunidad-hub-page__actions">
                                     <button
                                         type="button"
@@ -425,10 +223,11 @@ const ComunidadHubPage = () => {
                                         </button>
                                     )}
                                 </div>
+                                ) : <p>Las noticias y conversaciones están disponibles para los miembros de esta comunidad.</p>}
                             </article>
 
                             <article className="comunidad-hub-page__heroMedia">
-                                <img
+                                <CoverImage category="comunidades"
                                     src={imagenPortada}
                                     alt={comunidad.nombre || "Comunidad"}
                                     className="comunidad-hub-page__heroImage"
@@ -450,8 +249,8 @@ const ComunidadHubPage = () => {
                                     ))}
                                 </div>
 
-                                <div className="comunidad-hub-page__metaBlock">
-                                    <h3>Estado y capacidades</h3>
+                                <details className="comunidad-hub-page__metaBlock">
+                                    <summary>Más sobre la comunidad</summary>
 
                                     <div className="comunidad-hub-page__chips">
                                         <span className="comunidad-hub-page__chip">
@@ -468,19 +267,19 @@ const ComunidadHubPage = () => {
                                             </span>
                                         )}
 
-                                        {comunidad.puede_publicar_noticia && (
+                                        {puedeCrearNoticia && (
                                             <span className="comunidad-hub-page__chip comunidad-hub-page__chip--accent">
                                                 Puede publicar noticia
                                             </span>
                                         )}
                                     </div>
 
-                                    {perfil?.usuario?.carrera_nombre ? (
+                                    {carreraNombre ? (
                                         <p className="comunidad-hub-page__metaText">
-                                            Tu carrera actual: <strong>{perfil.usuario.carrera_nombre}</strong>
+                                            Tu carrera actual: <strong>{carreraNombre}</strong>
                                         </p>
                                     ) : null}
-                                </div>
+                                </details>
                             </article>
                         </div>
                     ) : (
@@ -492,15 +291,10 @@ const ComunidadHubPage = () => {
                 </div>
             </section>
 
+            {puedeLeer && <>
             <section className="comunidad-hub-page__section">
                 <div className="container">
-                    {loadingNoticias ? (
-                        <div className="comunidad-hub-page__loader">
-                            <div className="comunidad-hub-page__spinner" />
-                            <p>Cargando noticias de la comunidad...</p>
-                        </div>
-                    ) : (
-                        <NoticiasBannerSection
+                    <NoticiasBannerSection
                             noticias={noticias}
                             eyebrow="Noticias de la comunidad"
                             title={`Novedades de ${comunidad?.nombre || "la comunidad"}`}
@@ -516,14 +310,6 @@ const ComunidadHubPage = () => {
                                 }
                             }}
                         />
-                    )}
-
-                    {errorNoticias && (
-                        <div className="comunidad-hub-page__alert comunidad-hub-page__alert--warning">
-                            <strong>No se cargaron completamente las noticias.</strong>
-                            <p>{errorNoticias}</p>
-                        </div>
-                    )}
                 </div>
             </section>
 
@@ -563,12 +349,7 @@ const ComunidadHubPage = () => {
                         </div>
                     </div>
 
-                    {loadingConversaciones ? (
-                        <div className="comunidad-hub-page__loader">
-                            <div className="comunidad-hub-page__spinner" />
-                            <p>Cargando conversaciones...</p>
-                        </div>
-                    ) : conversacionesPreview.length > 0 ? (
+                    {conversacionesPreview.length > 0 ? (
                         <div className="row g-4">
                             {conversacionesPreview.map((item) => {
                                 const abierta = item.estado === "ABIERTA" || item.activa;
@@ -651,15 +432,9 @@ const ComunidadHubPage = () => {
                             <p>Todavía no existen conversaciones visibles para este hub.</p>
                         </div>
                     )}
-
-                    {errorConversaciones && (
-                        <div className="comunidad-hub-page__alert comunidad-hub-page__alert--warning">
-                            <strong>No se cargaron completamente las conversaciones.</strong>
-                            <p>{errorConversaciones}</p>
-                        </div>
-                    )}
                 </div>
             </section>
+            </>}
         </div>
     );
 };

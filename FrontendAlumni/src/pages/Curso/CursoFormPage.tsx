@@ -1,4 +1,6 @@
+import { AvisoCarreras } from "../../components/AvisoCarreras";
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getErrorMessage } from "../../utils/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "animate.css";
@@ -36,41 +38,6 @@ const resolveCursosListRoute = (): string => {
     );
 };
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object"
-    ) {
-        const response = (error as { response?: { data?: unknown } }).response;
-        const data = response?.data;
-
-        if (typeof data === "string") return data;
-
-        if (typeof data === "object" && data !== null) {
-            if ("error" in data && typeof (data as { error?: unknown }).error === "string") {
-                return (data as { error: string }).error;
-            }
-
-            if ("detail" in data && typeof (data as { detail?: unknown }).detail === "string") {
-                return (data as { detail: string }).detail;
-            }
-
-            try {
-                return JSON.stringify(data, null, 2);
-            } catch {
-                return "Ocurrió un error inesperado al procesar la respuesta del servidor.";
-            }
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const getFileNameFromUrl = (value?: string | null): string => {
     if (!value) return "Sin imagen";
@@ -169,6 +136,10 @@ const CursoFormPage = () => {
         inscritos: [],
     });
 
+    const [notificar, setNotificar] = useState(!isEdit);
+    const hoy = new Date().toLocaleDateString("sv-SE", { timeZone: "America/La_Paz" });
+    const vigente = form.estado === "ACTIVO" && (!form.fecha_fin || form.fecha_fin >= hoy);
+    const enviarAviso = Boolean(notificar && vigente && form.carreras?.length);
     const [loading, setLoading] = useState<boolean>(false);
     const [initialLoading, setInitialLoading] = useState<boolean>(isEdit);
     const [error, setError] = useState<string>("");
@@ -194,6 +165,7 @@ const CursoFormPage = () => {
 
                 setForm({
                     id: data.id,
+                    carreras: data.carreras ?? [],
                     titulo: data.titulo ?? "",
                     descripcion: data.descripcion ?? "",
                     responsable: data.responsable ?? "",
@@ -268,6 +240,8 @@ const CursoFormPage = () => {
 
     const buildJsonPayload = (overrideInscritos?: number[]): CursoRequest => {
         const payload: CursoRequest = {
+            carreras: form.carreras ?? [],
+            notify_registered: enviarAviso,
             titulo: form.titulo.trim(),
             descripcion: form.descripcion?.trim() || "",
             responsable: form.responsable.trim(),
@@ -287,6 +261,8 @@ const CursoFormPage = () => {
     const buildFormDataPayload = (overrideInscritos?: number[]): FormData => {
         const data = new FormData();
 
+        data.append("carreras", JSON.stringify(form.carreras ?? []));
+        data.append("notify_registered", String(enviarAviso));
         data.append("titulo", form.titulo.trim());
         data.append("descripcion", form.descripcion?.trim() || "");
         data.append("responsable", form.responsable.trim());
@@ -321,23 +297,23 @@ const CursoFormPage = () => {
             return;
         }
 
-        const trySave = async (overrideInscritos?: number[]): Promise<void> => {
+        const trySave = async (overrideInscritos?: number[]): Promise<Curso> => {
             const payload = imageFile
                 ? buildFormDataPayload(overrideInscritos)
                 : buildJsonPayload(overrideInscritos);
 
             if (isEdit && id) {
-                await CursoService.update(Number(id), payload);
+                return CursoService.update(Number(id), payload);
             } else {
-                await CursoService.create(payload);
+                return CursoService.create(payload);
             }
         };
 
         try {
             setLoading(true);
 
-            await trySave();
-            navigate(resolveCursosListRoute());
+            const saved = await trySave();
+            navigate(resolveCursosListRoute(), {state:{notificacion:saved.notificacion}});
         } catch (submitError) {
             console.error("Error al guardar el curso.", submitError);
 
@@ -357,7 +333,7 @@ const CursoFormPage = () => {
                     );
 
                     try {
-                        await trySave(sanitizedInscritos);
+                        const saved = await trySave(sanitizedInscritos);
                         setForm((prev) => ({
                             ...prev,
                             inscritos: sanitizedInscritos,
@@ -367,7 +343,7 @@ const CursoFormPage = () => {
                                 ", "
                             )}.`
                         );
-                        navigate(resolveCursosListRoute());
+                        navigate(resolveCursosListRoute(), {state:{notificacion:saved.notificacion}});
                         return;
                     } catch (retryError) {
                         console.error("Error al reintentar guardar con inscritos saneados.", retryError);
@@ -489,7 +465,7 @@ const CursoFormPage = () => {
                             {error && (
                                 <div className="curso-form-alert">
                                     <FaInfoCircle />
-                                    <pre>{error}</pre>
+                                    <p role="alert">{error}</p>
                                 </div>
                             )}
 
@@ -625,6 +601,10 @@ const CursoFormPage = () => {
                                                     placeholder="Describe el alcance, contenidos, objetivos o beneficios del curso"
                                                     disabled={loading}
                                                 />
+                                            </div>
+                                            <div className="curso-form-field curso-form-field--full">
+                                                <AvisoCarreras seleccion={form.carreras ?? []} cambiar={carreras => setForm(prev => ({...prev, carreras}))}
+                                                    notificar={notificar} marcar={setNotificar} habilitado={vigente} />
                                             </div>
                                         </div>
                                     </section>

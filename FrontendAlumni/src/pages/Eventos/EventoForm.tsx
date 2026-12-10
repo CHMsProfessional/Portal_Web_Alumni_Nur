@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getErrorMessage } from "../../utils/errors";
 import { useEffect, useMemo, useState } from "react";
 import Select, { MultiValue } from "react-select";
 import "animate.css";
@@ -91,39 +92,6 @@ const toApiDateTime = (value?: string | null): string => {
     return trimmed;
 };
 
-const formatApiError = (err: any): string => {
-    const data = err?.response?.data;
-
-    if (!data) {
-        return err?.message || "Ocurrió un error inesperado al guardar el evento.";
-    }
-
-    if (typeof data === "string") {
-        return data;
-    }
-
-    if (typeof data === "object") {
-        const lines: string[] = [];
-
-        Object.entries(data).forEach(([key, value]) => {
-            if (Array.isArray(value)) {
-                lines.push(`${key}: ${value.join(", ")}`);
-                return;
-            }
-
-            if (typeof value === "string") {
-                lines.push(`${key}: ${value}`);
-                return;
-            }
-
-            lines.push(`${key}: ${JSON.stringify(value)}`);
-        });
-
-        return lines.join("\n");
-    }
-
-    return "No se pudo interpretar la respuesta del servidor.";
-};
 
 const EventoForm = () => {
     const { id } = useParams();
@@ -373,7 +341,7 @@ const EventoForm = () => {
             navigate(Routes.ADMIN.EVENTOS.LIST);
         } catch (err: any) {
             console.error("Error al guardar el evento.", err);
-            setApiError(formatApiError(err));
+            setApiError(getErrorMessage(err));
         } finally {
             setLoading(false);
         }
@@ -460,7 +428,7 @@ const EventoForm = () => {
                         {apiError && (
                             <div className="evento-form-alert">
                                 <strong>No se pudo guardar el evento</strong>
-                                <pre>{apiError}</pre>
+                                <p role="alert">{apiError}</p>
                             </div>
                         )}
 

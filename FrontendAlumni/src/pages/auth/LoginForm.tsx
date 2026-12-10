@@ -1,4 +1,6 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import axios from "axios";
+import { getErrorMessage } from "../../utils/errors";
+import { FormEvent, useLayoutEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import "animate.css";
 import {
@@ -16,49 +18,38 @@ import "./LoginForm.css";
 import { Routes } from "../../routes/CONSTANTS";
 import { AuthService } from "../../services/alumni/AuthService";
 
-const getLoginErrorMessage = (error: unknown): string => {
-    const err = error as {
-        response?: {
-            data?: {
-                detail?: string;
-                message?: string;
-                error?: string;
-                non_field_errors?: string[];
-                username?: string[];
-                password?: string[];
-            };
-        };
-        message?: string;
-    };
+function juryLogin() {
+    const fields = new URLSearchParams(window.location.hash.slice(1));
+    const username = fields.get("jurado") || "";
+    const password = fields.get("clave") || "";
+    if (!/^Jurado[1-3](admin)?$/.test(username) || !password || password.length > 128) return null;
+    return { username, password };
+}
 
-    const data = err?.response?.data;
-
-    if (Array.isArray(data?.non_field_errors) && data.non_field_errors.length > 0) {
-        return data.non_field_errors[0];
-    }
-
-    if (Array.isArray(data?.username) && data.username.length > 0) {
-        return data.username[0];
-    }
-
-    if (Array.isArray(data?.password) && data.password.length > 0) {
-        return data.password[0];
-    }
-
-    return (
-        data?.detail ||
-        data?.message ||
-        data?.error ||
-        err?.message ||
-        "No se pudo iniciar sesión. Verifica tus credenciales."
-    );
-};
+const getLoginErrorMessage = (error: unknown): string =>
+    axios.isAxiosError(error) && error.response?.status === 401
+        ? "El usuario o la contraseña son incorrectos."
+        : getErrorMessage(error);
 
 const LoginForm = () => {
     const navigate = useNavigate();
 
-    const [username, setUsername] = useState("");
-    const [password, setPassword] = useState("");
+    const [invite, setInvite] = useState(juryLogin);
+    const [username, setUsername] = useState(invite?.username ?? "");
+    const [password, setPassword] = useState(invite?.password ?? "");
+    useLayoutEffect(() => {
+        const readInvite = () => {
+            const next = juryLogin();
+            if (!next) return;
+            window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+            setInvite(next);
+            setUsername(next.username);
+            setPassword(next.password);
+        };
+        readInvite();
+        window.addEventListener("hashchange", readInvite);
+        return () => window.removeEventListener("hashchange", readInvite);
+    }, []);
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,16 +59,10 @@ const LoginForm = () => {
     const canSubmit = useMemo(() => {
         return (
             username.trim().length > 0 &&
-            password.trim().length > 0 &&
+            password.length > 0 &&
             !isSubmitting
         );
     }, [username, password, isSubmitting]);
-
-    useEffect(() => {
-        if (error && (username.trim() || password.trim())) {
-            setError("");
-        }
-    }, [username, password, error]);
 
     const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
         e.preventDefault();
@@ -92,19 +77,18 @@ const LoginForm = () => {
         try {
             await AuthService.login({
                 username: username.trim(),
-                password: password.trim(),
+                password,
             });
 
             navigate(Routes.HOME, { replace: true });
         } catch (err: unknown) {
-            console.error("Error al iniciar sesión:", err);
             setError(getLoginErrorMessage(err));
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    if (isAuthenticated) {
+    if (isAuthenticated && !invite) {
         return <Navigate to={Routes.HOME} replace />;
     }
 
@@ -118,7 +102,7 @@ const LoginForm = () => {
                     <div className="col-xl-10">
                         <div className="nur-login-shell animate__animated animate__fadeIn">
                             <div className="row g-0">
-                                <div className="col-lg-6">
+                                <div className="col-lg-6 order-2 order-lg-1">
                                     <section className="nur-login-hero">
                                         <div className="nur-login-hero__badge">
                                             <FaGraduationCap />
@@ -143,8 +127,7 @@ const LoginForm = () => {
                                                 <div>
                                                     <strong>Acceso seguro</strong>
                                                     <p>
-                                                        Sesión centralizada con JWT y control de
-                                                        autenticación alineado a las APIs del proyecto.
+                                                        Inicia sesión con tu cuenta Alumni para ver tus cursos y comunidades.
                                                     </p>
                                                 </div>
                                             </div>
@@ -162,25 +145,13 @@ const LoginForm = () => {
                                                 </div>
                                             </div>
 
-                                            <div className="nur-login-hero__feature">
-                                                <span className="nur-login-hero__featureIcon">
-                                                    <FaArrowRightToBracket />
-                                                </span>
-                                                <div>
-                                                    <strong>Experiencia institucional</strong>
-                                                    <p>
-                                                        Frontend alineado con Access API y Content API
-                                                        para una navegación consistente.
-                                                    </p>
-                                                </div>
-                                            </div>
                                         </div>
                                     </section>
                                 </div>
 
-                                <div className="col-lg-6">
+                                <div className="col-lg-6 order-1 order-lg-2">
                                     <section className="nur-login-cardWrap">
-                                        <div className="nur-login-card animate__animated animate__fadeInUp">
+                                        <div className="nur-login-card">
                                             <div className="nur-login-card__header">
                                                 <span className="nur-login-card__eyebrow">
                                                     Ingreso institucional
@@ -209,7 +180,10 @@ const LoginForm = () => {
                                                             name="username"
                                                             className="form-control nur-login-input"
                                                             value={username}
-                                                            onChange={(e) => setUsername(e.target.value)}
+                                                            onChange={(e) => {
+                                                                setUsername(e.target.value);
+                                                                setError("");
+                                                            }}
                                                             placeholder="Ingresa tu nombre de usuario"
                                                             required
                                                             disabled={isSubmitting}
@@ -234,7 +208,10 @@ const LoginForm = () => {
                                                             name="password"
                                                             className="form-control nur-login-input nur-login-input--password"
                                                             value={password}
-                                                            onChange={(e) => setPassword(e.target.value)}
+                                                            onChange={(e) => {
+                                                                setPassword(e.target.value);
+                                                                setError("");
+                                                            }}
                                                             placeholder="Ingresa tu contraseña"
                                                             required
                                                             disabled={isSubmitting}

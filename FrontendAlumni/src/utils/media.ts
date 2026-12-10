@@ -1,3 +1,5 @@
+import { resolveEnvUrl } from "./runtimeUrls";
+
 export const joinUrl = (base: string, path: string): string => {
     const cleanBase = (base ?? "").trim();
     const cleanPath = (path ?? "").trim();
@@ -40,3 +42,6 @@ export const resolveMediaSrc = (
 
     return joinUrl(mediaBaseUrl, raw);
 };
+
+export const contentMediaSrc = (value?: string | null, fallback = "") =>
+    resolveMediaSrc(resolveEnvUrl(import.meta.env.VITE_CONTENT_MEDIA_URL), value, fallback);

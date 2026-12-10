@@ -1,7 +1,10 @@
+from Content.views.media import attachment_url
 import json
 import logging
+import time
 
 from asgiref.sync import sync_to_async
+from django.db import transaction
 from channels.generic.websocket import AsyncWebsocketConsumer
 
 from Content.auth.JWTWebSocketMiddleware import JWTWebSocketMiddleware
@@ -69,6 +72,18 @@ class BaseChatConsumer(AsyncWebsocketConsumer):
 
         await self.send(text_data=json.dumps(payload))
 
+    async def can_receive(self):
+        if (self.scope.get("auth") or {}).get("exp", 0) <= time.time():
+            await self.close(code=self.CLOSE_CODE_EXPIRED)
+            return False
+        if hasattr(self, "conversacion_id"):
+            member = await self.usuario_pertenece_a_conversacion(self.user.alumni_id, self.conversacion_id)
+        else:
+            member = await self.usuario_pertenece_a_comunidad(self.user.alumni_id, self.comunidad_id)
+        if not member:
+            await self.close(code=self.CLOSE_CODE_FORBIDDEN)
+        return member
+
     async def send_typing_event(self, group_name: str, user_id: int | None):
         await self.channel_layer.group_send(
             group_name,
@@ -79,6 +94,8 @@ class BaseChatConsumer(AsyncWebsocketConsumer):
         )
 
     async def chat_typing(self, event):
+        if not await self.can_receive():
+            return
         await self.send(
             text_data=json.dumps(
                 {
@@ -89,6 +106,8 @@ class BaseChatConsumer(AsyncWebsocketConsumer):
         )
 
     async def chat_message(self, event):
+        if not await self.can_receive():
+            return
         await self.send(
             text_data=json.dumps(
                 {
@@ -99,6 +118,8 @@ class BaseChatConsumer(AsyncWebsocketConsumer):
         )
 
     async def chat_status(self, event):
+        if not await self.can_receive():
+            return
         await self.send(
             text_data=json.dumps(
                 {
@@ -141,7 +162,7 @@ class ComunidadChatConsumer(BaseChatConsumer):
             await self.close(code=self.CLOSE_CODE_UNAUTHENTICATED)
             return
 
-        pertenece = await self.usuario_pertenece_a_comunidad(user_id, self.comunidad_id)
+        pertenece = await self.usuario_pertenece_a_comunidad(self.user.alumni_id, self.comunidad_id)
         if not pertenece:
             logger.warning(
                 "WebSocket legacy rechazado: user_id=%s no pertenece a comunidad=%s",
@@ -169,6 +190,8 @@ class ComunidadChatConsumer(BaseChatConsumer):
         )
 
     async def receive(self, text_data=None, bytes_data=None):
+        if not await self.can_receive():
+            return
         if not text_data:
             logger.warning("Mensaje vacío recibido en comunidad legacy=%s", self.comunidad_id)
             return
@@ -215,8 +238,8 @@ class ComunidadChatConsumer(BaseChatConsumer):
             "contenido": mensaje_obj.contenido,
             "fecha_envio": mensaje_obj.fecha_envio.isoformat(),
             "comunidad": mensaje_obj.comunidad_id,
-            "archivo": mensaje_obj.archivo.url if mensaje_obj.archivo else None,
-            "imagen": mensaje_obj.imagen.url if mensaje_obj.imagen else None,
+            "archivo": attachment_url(mensaje_obj, "archivo"),
+            "imagen": attachment_url(mensaje_obj, "imagen"),
         }
 
         await self.channel_layer.group_send(
@@ -292,7 +315,7 @@ class ConversacionChatConsumer(BaseChatConsumer):
         self.estado_conversacion = conversacion["estado"]
         self.conversacion_activa = conversacion["activa"]
 
-        pertenece = await self.usuario_pertenece_a_conversacion(user_id, self.conversacion_id)
+        pertenece = await self.usuario_pertenece_a_conversacion(self.user.alumni_id, self.conversacion_id)
         if not pertenece:
             logger.warning(
                 "WebSocket conversación rechazado: user_id=%s no pertenece a conversacion=%s comunidad_id=%s usuarios=%s activa=%s estado=%s",
@@ -329,6 +352,8 @@ class ConversacionChatConsumer(BaseChatConsumer):
         )
 
     async def receive(self, text_data=None, bytes_data=None):
+        if not await self.can_receive():
+            return
         if not text_data:
             logger.warning("Mensaje vacío recibido en conversacion=%s", self.conversacion_id)
             return
@@ -353,7 +378,7 @@ class ConversacionChatConsumer(BaseChatConsumer):
                 return
 
             puede_escribir = await self.usuario_puede_escribir_en_conversacion(
-                user_id,
+                self.user.alumni_id,
                 self.conversacion_id,
             )
             if not puede_escribir:
@@ -376,7 +401,7 @@ class ConversacionChatConsumer(BaseChatConsumer):
             return
 
         puede_escribir = await self.usuario_puede_escribir_en_conversacion(
-            user_id,
+            self.user.alumni_id,
             self.conversacion_id,
         )
         if not puede_escribir:
@@ -408,6 +433,9 @@ class ConversacionChatConsumer(BaseChatConsumer):
             autor_id=user_id,
             contenido=mensaje,
         )
+        if mensaje_obj is None:
+            await self.send_error("La conversación ya no admite mensajes.", code="WRITE_FORBIDDEN")
+            return
 
         payload = {
             "id": mensaje_obj["id"],
@@ -497,7 +525,11 @@ class ConversacionChatConsumer(BaseChatConsumer):
         return conversacion.comunidad.tiene_usuario(user_id) and conversacion.comunidad.activo
 
     @sync_to_async
+    @transaction.atomic
     def save_mensaje_conversacion(self, conversacion_id, autor_id, contenido):
+        room = ConversacionComunidad.objects.select_for_update().select_related("comunidad").filter(pk=conversacion_id).first()
+        if not room or not room.esta_abierta() or not room.comunidad.activo or not room.comunidad.tiene_usuario(self.user.alumni_id):
+            return None
         mensaje = MensajeConversacion.objects.create(
             conversacion_id=conversacion_id,
             autor_id=autor_id,
@@ -517,6 +549,6 @@ class ConversacionChatConsumer(BaseChatConsumer):
             "fecha_actualizacion": mensaje.fecha_actualizacion.isoformat(),
             "estado": mensaje.estado,
             "editado": mensaje.editado,
-            "archivo": mensaje.archivo.url if mensaje.archivo else None,
-            "imagen": mensaje.imagen.url if mensaje.imagen else None,
+            "archivo": attachment_url(mensaje, "archivo"),
+            "imagen": attachment_url(mensaje, "imagen"),
         }

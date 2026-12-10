@@ -59,6 +59,7 @@ const appendPrimitive = (
 const toFormData = (payload: Partial<NoticiaRequest>): FormData => {
     const formData = new FormData();
 
+    if (payload.carreras !== undefined) formData.append("carreras", JSON.stringify(payload.carreras));
     appendPrimitive(formData, "titulo", payload.titulo);
     appendPrimitive(formData, "contenido", payload.contenido);
     appendPrimitive(formData, "resumen", payload.resumen);
@@ -167,6 +168,7 @@ export const NoticiaService = {
         const payload = shouldUseFormData(data) ? toFormData(data) : data;
 
         const response = await api.post<Noticia>("noticia/", payload, {
+            timeout: data.notify_registered ? 105000 : undefined,
             headers:
                 payload instanceof FormData
                     ? { "Content-Type": "multipart/form-data" }
@@ -183,6 +185,7 @@ export const NoticiaService = {
         const payload = shouldUseFormData(data) ? toFormData(data) : data;
 
         const response = await api.put<Noticia>(`noticia/${id}/`, payload, {
+            timeout: data.notify_registered ? 105000 : undefined,
             headers:
                 payload instanceof FormData
                     ? { "Content-Type": "multipart/form-data" }
@@ -199,6 +202,7 @@ export const NoticiaService = {
         const payload = shouldUseFormData(data) ? toFormData(data) : data;
 
         const response = await api.patch<Noticia>(`noticia/${id}/`, payload, {
+            timeout: data.notify_registered ? 105000 : undefined,
             headers:
                 payload instanceof FormData
                     ? { "Content-Type": "multipart/form-data" }

@@ -5,7 +5,6 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from Content.auth import JWTAuthentication
-from Content.api import ComunidadSerializer, CursoSerializer, EventoSerializer
 from Content.models import Comunidad, Curso, Evento
 from Content.services import (
     get_authenticated_user,
@@ -20,6 +19,8 @@ CACHE_TIMEOUT_SECONDS = 600
 @authentication_classes([JWTAuthentication])
 @permission_classes([IsAuthenticated])
 def perfil_completo(request):
+    from Content.api import ComunidadSerializer, CursoSerializer, EventoSerializer
+
     user_data, status_code = get_authenticated_user(request)
 
     if status_code == 503:
@@ -49,7 +50,7 @@ def perfil_completo(request):
 
     cache_key = cache_key_profile(user_alumni_id)
     cached_profile = cache.get(cache_key)
-    if cached_profile is not None:
+    if cached_profile is not None and cached_profile.get("usuario") == user_data:
         return Response(cached_profile, status=status.HTTP_200_OK)
 
     comunidades = Comunidad.objects.filter(usuarios__contains=[user_alumni_id]).order_by("-fecha_creacion")
@@ -58,9 +59,9 @@ def perfil_completo(request):
 
     payload = {
         "usuario": user_data,
-        "comunidades": ComunidadSerializer(comunidades, many=True).data,
-        "cursos": CursoSerializer(cursos, many=True).data,
-        "eventos": EventoSerializer(eventos, many=True).data,
+        "comunidades": ComunidadSerializer(comunidades, many=True, context={"request": request}).data,
+        "cursos": CursoSerializer(cursos, many=True, context={"request": request}).data,
+        "eventos": EventoSerializer(eventos, many=True, context={"request": request}).data,
     }
 
     cache.set(cache_key, payload, timeout=CACHE_TIMEOUT_SECONDS)

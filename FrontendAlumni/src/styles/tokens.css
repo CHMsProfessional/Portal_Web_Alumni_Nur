@@ -152,7 +152,9 @@
   --container-xl: 1280px;
   --container-2xl: 1440px;
 
-  --header-height: 78px;
+  --header-height: clamp(3.625rem, 6.5vw, 4.25rem);
+  --page-hero-top: clamp(1rem, 2.4vw, 1.8rem);
+  --page-hero-bottom: clamp(0.875rem, 1.6vw, 1.3rem);
   --footer-min-height: 140px;
 
   /* =========================

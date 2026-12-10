@@ -20,12 +20,31 @@ from dotenv import load_dotenv
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Buscar .env en rutas típicas (proyecto, raíz, 2 niveles arriba)
-CANDIDATES = [
-    BASE_DIR / ".env",
-    BASE_DIR.parent / ".env",
-    BASE_DIR.parent.parent / ".env",
-]
+APP_ENV = os.getenv("APP_ENV", "local").strip().lower()
+ENV_FILE = os.getenv("ENV_FILE", "").strip()
+
+
+def _resolve_env_candidates() -> list[Path]:
+    roots = [BASE_DIR, BASE_DIR.parent, BASE_DIR.parent.parent]
+
+    if ENV_FILE:
+        env_path = Path(ENV_FILE)
+        if not env_path.is_absolute():
+            env_path = BASE_DIR / env_path
+        return [env_path]
+
+    # local  -> prefer .env.dev
+    # docker -> prefer .env
+    env_names = [".env", ".env.dev"] if APP_ENV == "docker" else [".env.dev", ".env"]
+
+    candidates: list[Path] = []
+    for root in roots:
+        for env_name in env_names:
+            candidates.append(root / env_name)
+    return candidates
+
+
+CANDIDATES = _resolve_env_candidates()
 
 ENV_PATH = next((p for p in CANDIDATES if p.exists()), None)
 
@@ -49,6 +68,8 @@ DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() in (
 
 ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 ALLOWED_HOSTS = [h.strip() for h in ALLOWED_HOSTS if h.strip()]
+if os.getenv("DJANGO_TRUST_HTTPS_PROXY", "").lower() == "true":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 print("ALLOWED_HOSTS:", ALLOWED_HOSTS)
 
@@ -88,7 +109,8 @@ EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes", "y", "on")
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "") 
+EMAIL_TIMEOUT = 12
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or EMAIL_HOST_USER or "no-reply@alumni.nur.edu.bo"
 
 # endregion
 

@@ -24,7 +24,7 @@
 .evento-home-nur-hero {
     position: relative;
     overflow: hidden;
-    padding: 3.3rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -507,10 +507,6 @@
 }
 
 @media (max-width: 992px) {
-    .evento-home-nur-hero {
-        padding: 3rem 0 1.8rem;
-    }
-
     .evento-home-nur-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -545,7 +541,8 @@
     }
 
     .evento-home-nur-stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .evento-nur-card__body {

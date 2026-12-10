@@ -21,7 +21,12 @@ router.register(r'mensajes-conversacion', MensajeConversacionViewSet, basename='
 
 
 
+from Content.views.asistente import AsistenteView, HiloAsistenteView
+
 urlpatterns = [
+    path("asistente/hilos/", AsistenteView.as_view(), {"lista": True}, name="asistente-hilos"),
+    path("asistente/hilos/<int:hilo_id>/", HiloAsistenteView.as_view(), name="asistente-hilo"),
+    path("asistente/", AsistenteView.as_view(), name="asistente"),
     path('perfil-completo/', perfil_completo, name='perfil-completo'),
     path('ping-alumni/', perfil_completo),
     path('limpiar-cache-usuario/<int:user_alumni_id>/', limpiar_cache_usuario, name='limpiar_cache_usuario'),

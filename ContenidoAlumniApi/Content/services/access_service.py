@@ -62,7 +62,7 @@ def cache_key_profile(user_id: int) -> str:
 
 
 def cache_key_comunidad_miembros(comunidad_id: int) -> str:
-    return f"comunidad_{int(comunidad_id)}_miembros"
+    return f"comunidad_{int(comunidad_id)}_directorio_v2"
 
 
 def cache_key_evento_miembros(evento_id: int) -> str:
@@ -247,23 +247,19 @@ def validate_carrera_ids(carrera_ids, request=None) -> list[int]:
     return [cid for cid in ids if cid not in encontradas_ids]
 
 
-def notify_new_news(request, *, titulo: str, contenido: str, fecha: Any):
-    """
-    Notifica a Access sobre una nueva noticia o actualización.
-    Reenvía el Authorization del request original, porque el endpoint
-    en Access exige autenticación/permisos.
-    """
+def notificar_publicacion(request, *, tipo, titulo, contenido, fecha, carrera_ids, alumni_ids=None):
+    payload = {"tipo": tipo, "titulo": titulo, "contenido": (contenido or "")[:300], "fecha": str(fecha)[:10],
+               "carrera_ids": carrera_ids}
+    if alumni_ids is not None:
+        payload["alumni_ids"] = alumni_ids
     try:
-        response = _request_access(
-            "POST",
-            "userAlumni/notificar-nueva-noticia/",
-            request=request,
-            json={
-                "titulo": titulo,
-                "contenido": (contenido or "")[:300],
-                "fecha": fecha,
-            },
-        )
-        return response.status_code, response.text
-    except requests.RequestException as exc:
-        return None, str(exc)
+        response = _request_access("POST", "userAlumni/notificar-nueva-noticia/", request=request,
+                                   json=payload, timeout=(4, 90))
+        response.raise_for_status()
+        resultado = response.json()
+        enviados, pendientes = resultado["enviados"], resultado["no_enviados"]
+        if type(enviados) is int and enviados >= 0 and isinstance(pendientes, list):
+            return {"enviados": enviados, "fallidos": len(pendientes)}
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        pass
+    return {"sin_confirmar": True}

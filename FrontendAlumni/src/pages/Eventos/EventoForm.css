@@ -13,7 +13,7 @@
     --efp-danger: var(--nur-color-danger, #d96b6b);
     --efp-success: #7fd3a7;
 
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top right, rgba(200, 164, 93, 0.08), transparent 22%),
         radial-gradient(circle at bottom left, rgba(122, 162, 255, 0.08), transparent 24%),
@@ -24,7 +24,7 @@
 .evento-form-hero {
     position: relative;
     overflow: hidden;
-    padding: 3.15rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -470,10 +470,6 @@
 }
 
 @media (max-width: 992px) {
-    .evento-form-hero {
-        padding: 3rem 0 1.8rem;
-    }
-
     .evento-form-grid {
         grid-template-columns: 1fr;
     }

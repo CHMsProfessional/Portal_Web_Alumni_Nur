@@ -1,3 +1,4 @@
+import CoverImage from "../CoverImage";
 import { useMemo } from "react";
 import { useKeenSlider } from "keen-slider/react";
 import "keen-slider/keen-slider.min.css";
@@ -127,8 +128,8 @@ const CategoriaSliderAdaptable = <T extends TipoContenido>({
                             className="keen-slider__slide"
                         >
                             <div className="card h-100 noticia-card animate__animated animate__fadeInUp">
-                                <img
-                                    src={noticia.imagen || placeholderImg}
+                                <CoverImage category="noticias"
+                                    src={noticia.imagen}
                                     className="card-img-top"
                                     alt={noticia.titulo || "Noticia"}
                                 />
@@ -156,8 +157,8 @@ const CategoriaSliderAdaptable = <T extends TipoContenido>({
                             className="keen-slider__slide"
                         >
                             <div className="slider-card">
-                                <img
-                                    src={evento.imagen_portada || placeholderImg}
+                                <CoverImage category="eventos"
+                                    src={evento.imagen_portada}
                                     className="slider-img"
                                     alt={evento.titulo || "Evento"}
                                 />
@@ -181,8 +182,8 @@ const CategoriaSliderAdaptable = <T extends TipoContenido>({
                             className="keen-slider__slide"
                         >
                             <div className="slider-card">
-                                <img
-                                    src={documento.imagen_portada || placeholderImg}
+                                <CoverImage category="documentos"
+                                    src={documento.imagen_portada}
                                     className="slider-img"
                                     alt={documento.nombre || "Documento"}
                                 />
@@ -204,8 +205,8 @@ const CategoriaSliderAdaptable = <T extends TipoContenido>({
                             className="keen-slider__slide"
                         >
                             <div className="slider-card testimonial-card">
-                                <img
-                                    src={testimonio.foto || placeholderImg}
+                                <CoverImage category="conversaciones"
+                                    src={testimonio.foto}
                                     className="slider-img"
                                     alt={testimonio.nombre || "Testimonio"}
                                 />

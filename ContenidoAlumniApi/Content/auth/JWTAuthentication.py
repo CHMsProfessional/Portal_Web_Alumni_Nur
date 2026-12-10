@@ -14,6 +14,9 @@ def _safe_int(value):
 
 
 class JWTAuthentication(BaseAuthentication):
+    def authenticate_header(self, request):
+        return "Bearer"
+
     def authenticate(self, request):
         auth_header = request.headers.get("Authorization")
 
@@ -33,6 +36,9 @@ class JWTAuthentication(BaseAuthentication):
             raise AuthenticationFailed("Token has expired")
         except jwt.InvalidTokenError:
             raise AuthenticationFailed("Invalid token")
+
+        if payload.get("token_type") != "access":
+            raise AuthenticationFailed("Se requiere un token de acceso.")
 
         user_id = _safe_int(payload.get("user_id"))
         if user_id is None:

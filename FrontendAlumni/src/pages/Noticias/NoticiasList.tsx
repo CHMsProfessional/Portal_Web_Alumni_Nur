@@ -1,4 +1,7 @@
+import { ResultadoAviso } from "../../components/AvisoCarreras";
+import CoverImage from "../../components/CoverImage";
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getErrorMessage } from "../../utils/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "animate.css";
@@ -28,7 +31,6 @@ import type { DestinoNoticia } from "../../models/Noticia/DestinoNoticia";
 import { NoticiaService } from "../../services/alumni/NoticiaService";
 import { Routes } from "../../routes/CONSTANTS";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 type PublishedFilter = "ALL" | "PUBLISHED" | "UNPUBLISHED";
 type FeaturedFilter = "ALL" | "FEATURED" | "NOT_FEATURED";
@@ -53,29 +55,6 @@ const recortarTexto = (texto?: string, max = 140): string => {
     return `${texto.slice(0, max).trim()}...`;
 };
 
-const getErrorMessage = (err: unknown): string => {
-    if (
-        typeof err === "object" &&
-        err !== null &&
-        "response" in err &&
-        typeof (err as { response?: unknown }).response === "object" &&
-        (err as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (err as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") return data;
-
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "Ocurrió un error inesperado al procesar la respuesta.";
-        }
-    }
-
-    if (err instanceof Error) return err.message;
-
-    return "Ocurrió un error inesperado.";
-};
 
 const NoticiasList = () => {
     const navigate = useNavigate();
@@ -219,6 +198,7 @@ const NoticiasList = () => {
 
     return (
         <div className="noticias-admin-page animate__animated animate__fadeIn">
+            <ResultadoAviso />
             <section className="noticias-admin-hero">
                 <div className="container">
                     <div className="noticias-admin-hero__content">
@@ -396,8 +376,8 @@ const NoticiasList = () => {
                                     className="noticias-admin-card animate__animated animate__fadeInUp"
                                 >
                                     <div className="noticias-admin-card__media">
-                                        <img
-                                            src={noticia.imagen || placeholderImg}
+                                        <CoverImage category="noticias"
+                                            src={noticia.imagen}
                                             alt={noticia.titulo || "Noticia"}
                                             className="noticias-admin-card__image"
                                         />

@@ -1,5 +1,6 @@
 from django.contrib.auth.models import User
-from django.core.mail import send_mail
+from django.conf import settings
+from django.core.mail import get_connection, send_mail
 from django.db import IntegrityError, transaction
 
 import requests
@@ -42,7 +43,7 @@ class UserAlumniSerializer(serializers.ModelSerializer):
     carrera_codigo = serializers.CharField(source="carrera.codigo", read_only=True)
     carrera_nombre = serializers.CharField(source="carrera.nombre", read_only=True)
 
-    is_admin = serializers.BooleanField(required=False, default=False)
+    is_admin = serializers.BooleanField(required=False)
 
     class Meta:
         model = UserAlumni
@@ -60,6 +61,17 @@ class UserAlumniSerializer(serializers.ModelSerializer):
             "carrera_nombre",
             "is_admin",
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if getattr(user, "is_superuser", False) or getattr(user, "pk", None) == instance.user_id:
+            return data
+        return {
+            "id": data["id"],
+            "user": {key: data["user"][key] for key in ("id", "username", "first_name", "last_name")},
+            "carrera_nombre": data.get("carrera_nombre"),
+        }
 
     def validate(self, attrs):
         is_create = self.instance is None
@@ -114,13 +126,12 @@ class UserAlumniSerializer(serializers.ModelSerializer):
                 "username": ["Este nombre de usuario ya está en uso."]
             })
 
-        user_alumni = UserAlumni.objects.create(
-            user=user,
-            carrera=carrera,
-            **validated_data,
+        # La señal de superusuario ya puede haber creado el perfil.
+        user_alumni, _ = UserAlumni.objects.update_or_create(
+            user=user, defaults={"carrera": carrera, **validated_data},
         )
 
-        notify_cache_clear(user_alumni.id)
+        transaction.on_commit(lambda: notify_cache_clear(user_alumni.id))
         return user_alumni
 
     @transaction.atomic
@@ -137,7 +148,7 @@ class UserAlumniSerializer(serializers.ModelSerializer):
             instance.user.save(update_fields=["is_superuser", "is_staff"])
 
         instance = super().update(instance, validated_data)
-        notify_cache_clear(instance.id)
+        transaction.on_commit(lambda: notify_cache_clear(instance.id))
         return instance
 
 
@@ -205,6 +216,7 @@ class UserAlumniViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
         serializer = self.get_serializer(instance)
         return Response(serializer.data)
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
         instance = self.get_object()
@@ -286,15 +298,14 @@ class UserAlumniViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)
 
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
         user_alumni_id = instance.id
         user = instance.user
 
-        notify_cache_clear(user_alumni_id)
-
-        instance.delete()
         user.delete()
+        transaction.on_commit(lambda: notify_cache_clear(user_alumni_id))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def list(self, request, *args, **kwargs):
@@ -338,50 +349,35 @@ class UserAlumniViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
     @action(detail=False, methods=["post"], url_path="notificar-nueva-noticia")
     @permission_classes([isAdmin])
     def notificar_nueva_noticia(self, request):
-        titulo = request.data.get("titulo", "").strip()
-        contenido = request.data.get("contenido", "").strip()
-        fecha = request.data.get("fecha", "").strip()
-
-        if not titulo or not contenido:
-            return Response(
-                {"error": "Faltan datos obligatorios."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        usuarios = User.objects.filter(email__isnull=False).exclude(email="").values_list("email", flat=True)
-
-        asunto = f"📢 Nueva Noticia: {titulo}"
-        mensaje = f"""
-¡Hola Alumni!
-
-Tenemos una nueva noticia para ti:
-
-📰 {titulo}
-📅 Publicado el: {fecha}
-
-{contenido}
-
-Visítanos en el portal para más información.
-        """
-
-        enviados = 0
-        no_enviados = []
-
-        for email in usuarios:
+        texto = serializers.CharField()
+        titulo = " ".join(texto.run_validation(request.data.get("titulo")).split())
+        tipo = serializers.ChoiceField(choices=["noticia", "curso"]).run_validation(request.data.get("tipo", "noticia"))
+        contenido = serializers.CharField(allow_blank=True).run_validation(request.data.get("contenido", ""))
+        fecha = serializers.CharField(allow_blank=True).run_validation(request.data.get("fecha", ""))
+        ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=False)
+        carreras = ids.run_validation(request.data.get("carrera_ids"))
+        usuarios = User.objects.filter(is_active=True, useralumni__carrera_id__in=carreras).exclude(email="")
+        if "alumni_ids" in request.data:
+            miembros = serializers.ListField(child=serializers.IntegerField(min_value=1)).run_validation(request.data["alumni_ids"])
+            usuarios = usuarios.filter(useralumni__pk__in=miembros)
+        destinos = {email.strip().casefold() for email in usuarios.values_list("email", flat=True) if email.strip()}
+        etiqueta = "Nuevo curso" if tipo == "curso" else "Nueva noticia"
+        detalle_fecha = "Inicio del curso" if tipo == "curso" else "Publicación"
+        mensaje = f"Hola Alumni,\n\n{etiqueta}: {titulo}\n{detalle_fecha}: {fecha}\n\n{contenido}\n\nConsulta los detalles en el Portal Alumni NUR."
+        confirmados = set()
+        if destinos:
             try:
-                send_mail(
-                    subject=asunto,
-                    message=mensaje,
-                    from_email="no-reply@alumni.nur.edu.bo",
-                    recipient_list=[email],
-                    fail_silently=False,
-                )
-                enviados += 1
-            except Exception:
-                no_enviados.append(email)
-
-        return Response({
-            "status": "ok",
-            "enviados": enviados,
-            "no_enviados": no_enviados,
-        }, status=status.HTTP_200_OK)
+                with get_connection() as conexion:
+                    for email in sorted(destinos):
+                        try:
+                            cantidad = send_mail(f"{etiqueta}: {titulo}", mensaje, settings.DEFAULT_FROM_EMAIL,
+                                                 [email], connection=conexion)
+                            if cantidad == 1:
+                                confirmados.add(email)
+                        except (OSError, ValueError):
+                            continue
+            except (OSError, ValueError):
+                pass
+        pendientes = sorted(destinos - confirmados)
+        return Response({"status": "ok" if not pendientes else "incompleto", "enviados": len(confirmados),
+                         "no_enviados": pendientes})

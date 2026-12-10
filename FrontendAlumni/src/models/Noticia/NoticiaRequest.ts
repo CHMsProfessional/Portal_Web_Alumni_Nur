@@ -4,6 +4,7 @@ import type { TipoNoticia } from "./TipoNoticia";
 import type { DestinoNoticia } from "./DestinoNoticia";
 
 export interface NoticiaRequest {
+    carreras?: number[];
     titulo: string;
     contenido: string;
 

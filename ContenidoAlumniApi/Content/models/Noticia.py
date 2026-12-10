@@ -1,7 +1,45 @@
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+
+class NoticiasQuerySet(models.QuerySet):
+    def vigentes(self):
+        ahora = timezone.now()
+        return self.filter(
+            Q(fecha_inicio_publicacion__isnull=True) | Q(fecha_inicio_publicacion__lte=ahora),
+            Q(fecha_fin_publicacion__isnull=True) | Q(fecha_fin_publicacion__gte=ahora),
+            publicado=True,
+        )
+
+    def visibles_para(self, user):
+        if getattr(user, "is_admin", False):
+            return self
+        audiencia = Q(destino=Noticia.DestinoNoticia.HOME)
+        perfil = getattr(user, "alumni_id", None)
+        if perfil is not None:
+            audiencia |= Q(destino=Noticia.DestinoNoticia.COMUNIDAD,
+                           comunidad__activo=True, comunidad__usuarios__contains=[perfil])
+        return self.vigentes().filter(audiencia)
+
+    def filtradas(self, params):
+        queryset = self
+        if params.get("destino"):
+            queryset = queryset.filter(destino=params["destino"])
+        if params.get("comunidad", "").isdigit():
+            queryset = queryset.filter(comunidad_id=int(params["comunidad"]))
+        for campo in ("publicado", "destacado"):
+            if campo in params:
+                queryset = queryset.filter(**{campo: params[campo].lower() in ("true", "1", "yes", "y")})
+        if params.get("vigente", "").lower() in ("true", "1", "yes", "y"):
+            queryset = queryset.vigentes()
+        return queryset
 
 
 class Noticia(models.Model):
+    objects = NoticiasQuerySet.as_manager()
+
     class TipoNoticia(models.TextChoices):
         NORMAL = "NORMAL", "Normal"
         BOTON = "BOTON", "Normal con botón"
@@ -12,6 +50,7 @@ class Noticia(models.Model):
         HOME = "HOME", "Home"
         COMUNIDAD = "COMUNIDAD", "Comunidad"
 
+    carreras = ArrayField(models.PositiveIntegerField(), blank=True, default=list)
     titulo = models.CharField(max_length=220)
     resumen = models.CharField(max_length=320, blank=True, default="")
     contenido = models.TextField()
@@ -62,6 +101,12 @@ class Noticia(models.Model):
 
     def __str__(self):
         return self.titulo
+
+    def esta_vigente(self):
+        ahora = timezone.now()
+        return (self.publicado
+                and (self.fecha_inicio_publicacion is None or self.fecha_inicio_publicacion <= ahora)
+                and (self.fecha_fin_publicacion is None or self.fecha_fin_publicacion >= ahora))
 
     def requiere_boton(self) -> bool:
         return self.tipo in {

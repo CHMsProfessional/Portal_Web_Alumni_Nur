@@ -184,24 +184,24 @@ export const ConversacionComunidadService = {
     },
 
     async cerrar(id: number): Promise<ConversacionComunidad> {
-        const response = await api.post<ConversacionComunidad>(
+        const response = await api.post<{conversacion: ConversacionComunidad}>(
             `conversaciones/${id}/cerrar/`
         );
-        return response.data;
+        return response.data.conversacion;
     },
 
     async reabrir(id: number): Promise<ConversacionComunidad> {
-        const response = await api.post<ConversacionComunidad>(
+        const response = await api.post<{conversacion: ConversacionComunidad}>(
             `conversaciones/${id}/reabrir/`
         );
-        return response.data;
+        return response.data.conversacion;
     },
 
     async mensajes(id: number): Promise<MensajeConversacion[]> {
-        const response = await api.get<MensajeConversacion[]>(
+        const response = await api.get<{mensajes: MensajeConversacion[]}>(
             `conversaciones/${id}/mensajes/`
         );
-        return response.data;
+        return response.data.mensajes;
     },
 
     async delete(id: number): Promise<void> {

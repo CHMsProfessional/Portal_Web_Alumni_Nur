@@ -1,6 +1,8 @@
 // src/services/alumni/AuthService.ts
 
-import authClient from "../Interceptors/interceptorsApiAccess";
+import axios from "axios";
+import { jwtDecode } from "jwt-decode";
+import { resolveEnvUrl } from "../../utils/runtimeUrls";
 import type { AuthResponse } from "../../models/Auth/AuthResponse";
 import type { LoginRequest } from "../../models/Auth/LoginRequest";
 
@@ -30,7 +32,21 @@ const STORAGE_KEYS = {
     profileCache: "user_alumni_profile_completo",
 } as const;
 
-const parseBoolean = (value: string | null): boolean => value === "true";
+type Claims = { user_id: number | string; token_type: string; exp: number; is_admin?: boolean };
+const authClient = axios.create({ baseURL: resolveEnvUrl(import.meta.env.VITE_API_ACCESS_URL), timeout: 10000 });
+let pendingRefresh: { token: string; promise: Promise<string | null> } | undefined;
+
+function readClaims(token: string | null, kind: "access" | "refresh"): Claims | null {
+    if (!token) return null;
+    try {
+        const claims = jwtDecode<Claims>(token);
+        return claims?.token_type === kind && Number.isFinite(claims.exp) && Number(claims.user_id) > 0 ? claims : null;
+    } catch {
+        return null;
+    }
+}
+
+const getAccessClaims = () => readClaims(localStorage.getItem(STORAGE_KEYS.accessToken), "access");
 
 const parseNumberOrNull = (value: string | null): number | null => {
     if (value === null || value.trim() === "") return null;
@@ -47,8 +63,8 @@ const notifyAuthStateChanged = (): void => {
     window.dispatchEvent(
         new CustomEvent(AUTH_STATE_EVENT, {
             detail: {
-                isAuthenticated: Boolean(localStorage.getItem(STORAGE_KEYS.accessToken)),
-                isAdmin: parseBoolean(localStorage.getItem(STORAGE_KEYS.isAdmin)),
+                isAuthenticated: AuthService.isAuthenticated(),
+                isAdmin: AuthService.isAdmin(),
             },
         })
     );
@@ -64,19 +80,8 @@ export const AuthService = {
     },
 
     getCurrentUserId(): number | null {
-        const accessToken = this.getAccessToken();
-        if (!accessToken) {
-            return null;
-        }
-        try {
-            const payloadBase64 = accessToken.split(".")[1];
-            const payloadJson = atob(payloadBase64);
-            const payload = JSON.parse(payloadJson);
-            return typeof payload.user_id === "number" ? payload.user_id : null;
-        } catch (error) {
-            console.warn("No se pudo obtener el ID de usuario del token:", error);
-            return null;
-        }
+        const claims = getAccessClaims();
+        return claims ? Number(claims.user_id) : null;
     },
 
     saveSession(auth: AuthResponse): void {
@@ -110,7 +115,7 @@ export const AuthService = {
         return {
             accessToken: localStorage.getItem(STORAGE_KEYS.accessToken),
             refreshToken: localStorage.getItem(STORAGE_KEYS.refreshToken),
-            isAdmin: parseBoolean(localStorage.getItem(STORAGE_KEYS.isAdmin)),
+            isAdmin: this.isAdmin(),
             carreraId: parseNumberOrNull(localStorage.getItem(STORAGE_KEYS.carreraId)),
             carreraCodigo: parseStringOrNull(localStorage.getItem(STORAGE_KEYS.carreraCodigo)),
             carreraNombre: parseStringOrNull(localStorage.getItem(STORAGE_KEYS.carreraNombre)),
@@ -118,11 +123,11 @@ export const AuthService = {
     },
 
     getAccessToken(): string | null {
-        return this.getSession().accessToken;
+        return localStorage.getItem(STORAGE_KEYS.accessToken);
     },
 
     getRefreshToken(): string | null {
-        return this.getSession().refreshToken;
+        return localStorage.getItem(STORAGE_KEYS.refreshToken);
     },
 
     getCarreraId(): number | null {
@@ -137,12 +142,22 @@ export const AuthService = {
         return this.getSession().carreraNombre;
     },
 
+    getAccessExpiry(): number {
+        return (getAccessClaims()?.exp ?? 0) * 1000;
+    },
+
     isAuthenticated(): boolean {
-        return Boolean(this.getAccessToken());
+        return this.getAccessExpiry() > Date.now();
+    },
+
+    sessionStatus(): "authenticated" | "renew" | "anonymous" {
+        if (this.isAuthenticated()) return "authenticated";
+        const refresh = readClaims(this.getRefreshToken(), "refresh");
+        return refresh && refresh.exp * 1000 > Date.now() ? "renew" : "anonymous";
     },
 
     isAdmin(): boolean {
-        return this.getSession().isAdmin;
+        return getAccessClaims()?.is_admin === true;
     },
 
     updateTokens(access: string, refresh?: string | null): void {
@@ -158,24 +173,30 @@ export const AuthService = {
     async refreshSession(): Promise<string | null> {
         const refresh = this.getRefreshToken();
 
-        if (!refresh) {
-            return null;
-        }
-
-        try {
-            const response = await authClient.post<RefreshResponse>("token/refresh/", {
-                refresh,
-            });
-
-            const newAccess = response.data.access;
-            const newRefresh = response.data.refresh ?? refresh;
-
-            this.updateTokens(newAccess, newRefresh);
-            return newAccess;
-        } catch (error) {
-            console.warn("No se pudo refrescar la sesión.", error);
+        if (!refresh || (readClaims(refresh, "refresh")?.exp ?? 0) * 1000 <= Date.now()) {
             this.clearSession();
             return null;
+        }
+        if (pendingRefresh?.token === refresh) return pendingRefresh.promise;
+        const renew = async () => {
+            if (this.getRefreshToken() !== refresh) return null;
+            try {
+                const { data } = await authClient.post<RefreshResponse>("token/refresh/", { refresh });
+                // Otra pestaña pudo cerrar o cambiar la sesión durante la petición.
+                if (this.getRefreshToken() !== refresh) return null;
+                this.updateTokens(data.access, data.refresh);
+                return data.access;
+            } catch {
+                if (this.getRefreshToken() === refresh) this.clearSession();
+                return null;
+            }
+        };
+        const promise = navigator.locks ? navigator.locks.request("alumni-token-refresh", renew) : renew();
+        pendingRefresh = { token: refresh, promise };
+        try {
+            return await promise;
+        } finally {
+            if (pendingRefresh?.promise === promise) pendingRefresh = undefined;
         }
     },
 

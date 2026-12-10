@@ -23,7 +23,7 @@
 .documentos-admin-nur-hero {
     position: relative;
     overflow: hidden;
-    padding: 3.25rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -382,11 +382,12 @@
 
 @media (max-width: 992px) {
     .documentos-admin-nur-stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .documentos-admin-nur-hero {
-        padding: 3rem 0 1.8rem;
+        padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     }
 }
 

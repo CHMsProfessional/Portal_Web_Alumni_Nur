@@ -62,3 +62,16 @@ content-*.zip
 /Perfil de Proyecto de Grado Alumni.pdf
 /Proyecto de Grado Portal Web Alumni - CHRISTIAN MANUEL RICHTER QUIROZ.docx
 /Proyecto de Grado Portal Web Alumni - CHRISTIAN MANUEL RICHTER QUIROZ.pdf
+
+# Private deployment workspace, release bundles and machine-specific Compose settings
+/.azure/
+/artifacts/
+/infra/defensa/
+/docker-compose.override.yml
+
+# Local keys and exported credentials
+*.pem
+*.key
+*.pfx
+*.p12
+portal-credenciales.xml

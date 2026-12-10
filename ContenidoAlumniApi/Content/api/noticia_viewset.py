@@ -1,29 +1,16 @@
-from django.db.models import Q
-from django.utils import timezone
-from rest_framework import serializers, viewsets, status
-from rest_framework.response import Response
+from Content.api.avisos_publicacion import PublicacionSerializer, PublicacionViewMixin
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
+from rest_framework import serializers, viewsets
 
 from Content.models import Noticia
 from Content.auth import JWTAuthentication
 from Content.permissions.Allowed import Allowed
 from Content.permissions.is_admin import isAdmin
 from Content.permissions.permission_mixin import PermissionPolicyMixin
-from Content.services import notify_new_news
 
 
-def _should_notify_registered(data) -> bool:
-    raw_value = data.get("notify_registered", False)
-
-    if isinstance(raw_value, bool):
-        return raw_value
-
-    if raw_value is None:
-        return False
-
-    return str(raw_value).strip().lower() in {"true", "1", "yes", "y", "on"}
-
-
-class NoticiaSerializer(serializers.ModelSerializer):
+class NoticiaSerializer(PublicacionSerializer):
     tipo_display = serializers.CharField(source="get_tipo_display", read_only=True)
     destino_display = serializers.CharField(source="get_destino_display", read_only=True)
     comunidad_nombre = serializers.CharField(source="comunidad.nombre", read_only=True)
@@ -33,7 +20,7 @@ class NoticiaSerializer(serializers.ModelSerializer):
         model = Noticia
         fields = [
             "id",
-            "titulo",
+            "titulo", "carreras",
             "resumen",
             "contenido",
             "imagen",
@@ -63,6 +50,21 @@ class NoticiaSerializer(serializers.ModelSerializer):
             "creado_por_id",
             "actualizado_por_id",
         ]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        user = getattr(self.context.get("request"), "user", None)
+        if not getattr(user, "is_admin", False):
+            for field in ("orden", "fecha_inicio_publicacion", "fecha_fin_publicacion",
+                          "creado_por_id", "actualizado_por_id"):
+                fields.pop(field, None)
+        return fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if data.get("imagen") and not (instance.es_publicable_en_home() and instance.esta_vigente()):
+            data["imagen"] += "?privada=1"
+        return data
 
     def validate_tipo(self, value):
         tipos_validos = [choice[0] for choice in Noticia.TipoNoticia.choices]
@@ -151,10 +153,11 @@ class NoticiaSerializer(serializers.ModelSerializer):
                 "fecha_fin_publicacion": "La fecha fin no puede ser menor que la fecha inicio."
             })
 
-        return attrs
+        return super().validate(attrs)
 
 
-class NoticiaViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
+@method_decorator(never_cache, name="dispatch")
+class NoticiaViewSet(PublicacionViewMixin, PermissionPolicyMixin, viewsets.ModelViewSet):
     queryset = Noticia.objects.all().order_by("-destacado", "orden", "-fecha_publicacion")
     serializer_class = NoticiaSerializer
     authentication_classes = [JWTAuthentication]
@@ -167,113 +170,13 @@ class NoticiaViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
         "retrieve": [Allowed],
     }
 
-    def get_authenticators(self):
-        action = getattr(self, "action", None)
-
-        if action in ["list", "retrieve"]:
-            return []
-
-        if action is None and self.request.method == "GET":
-            lookup_url_kwarg = getattr(self, "lookup_url_kwarg", None) or self.lookup_field
-            if self.kwargs.get(lookup_url_kwarg) is None:
-                return []
-            return []
-
-        return [auth() for auth in self.authentication_classes]
-
     def get_queryset(self):
-        queryset = Noticia.objects.all()
-
-        destino = self.request.query_params.get("destino")
-        comunidad = self.request.query_params.get("comunidad")
-        publicado = self.request.query_params.get("publicado")
-        destacado = self.request.query_params.get("destacado")
-        vigente = self.request.query_params.get("vigente")
-
-        if destino:
-            queryset = queryset.filter(destino=destino)
-
-        if comunidad and comunidad.isdigit():
-            queryset = queryset.filter(comunidad_id=int(comunidad))
-
-        if publicado is not None:
-            publicado_bool = publicado.lower() in ["true", "1", "yes", "y"]
-            queryset = queryset.filter(publicado=publicado_bool)
-
-        if destacado is not None:
-            destacado_bool = destacado.lower() in ["true", "1", "yes", "y"]
-            queryset = queryset.filter(destacado=destacado_bool)
-
-        if vigente is not None and vigente.lower() in ["true", "1", "yes", "y"]:
-            ahora = timezone.now()
-            queryset = queryset.filter(publicado=True).filter(
-                Q(fecha_inicio_publicacion__isnull=True, fecha_fin_publicacion__isnull=True) |
-                Q(fecha_inicio_publicacion__lte=ahora, fecha_fin_publicacion__isnull=True) |
-                Q(fecha_inicio_publicacion__isnull=True, fecha_fin_publicacion__gte=ahora) |
-                Q(fecha_inicio_publicacion__lte=ahora, fecha_fin_publicacion__gte=ahora)
-            )
-
-        return queryset.order_by("-destacado", "orden", "-fecha_publicacion")
-
-    def _notificar_access(self, request, serializer_data):
-        status_code, detail = notify_new_news(
-            request,
-            titulo=serializer_data.get("titulo"),
-            contenido=serializer_data.get("contenido", ""),
-            fecha=serializer_data.get("fecha_publicacion"),
-        )
-
-        if status_code is None or status_code >= 400:
-            print(
-                "[ERROR] Access rechazó notificación de noticia. "
-                f"status={status_code} body={detail}"
-            )
-
-    def create(self, request, *args, **kwargs):
-        payload = request.data.copy()
-        should_notify = _should_notify_registered(payload)
-        payload.pop("notify_registered", None)
-
-        serializer = self.get_serializer(data=payload)
-        serializer.is_valid(raise_exception=True)
-
-        noticia = serializer.save(
-            creado_por_id=getattr(request.user, "id", None),
-            actualizado_por_id=getattr(request.user, "id", None),
-        )
-
-        output = self.get_serializer(noticia)
-        headers = self.get_success_headers(output.data)
-
-        if should_notify:
-            self._notificar_access(request, output.data)
-
-        return Response(output.data, status=status.HTTP_201_CREATED, headers=headers)
-
-    def update(self, request, *args, **kwargs):
-        partial = kwargs.pop("partial", False)
-        instance = self.get_object()
-
-        payload = request.data.copy()
-        should_notify = _should_notify_registered(payload)
-        payload.pop("notify_registered", None)
-
-        serializer = self.get_serializer(instance, data=payload, partial=partial)
-        serializer.is_valid(raise_exception=True)
-
-        noticia = serializer.save(
-            actualizado_por_id=getattr(request.user, "id", None),
-        )
-
-        output = self.get_serializer(noticia)
-
-        if should_notify:
-            self._notificar_access(request, output.data)
-
-        return Response(output.data, status=status.HTTP_200_OK)
+        return (Noticia.objects.select_related("comunidad", "evento")
+                .visibles_para(self.request.user).filtradas(self.request.query_params))
 
     def perform_create(self, serializer):
-        serializer.save()
+        uid = getattr(self.request.user, "id", None)
+        serializer.save(creado_por_id=uid, actualizado_por_id=uid)
 
     def perform_update(self, serializer):
-        serializer.save()
+        serializer.save(actualizado_por_id=getattr(self.request.user, "id", None))

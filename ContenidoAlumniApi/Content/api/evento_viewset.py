@@ -1,3 +1,4 @@
+from Content.services.form_data import mutable_payload
 import json
 
 from django.core.cache import cache
@@ -324,13 +325,19 @@ class EventoViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
 
         return user_id, None
 
-    def create(self, request, *args, **kwargs):
-        mutable_data = request.data.copy()
+    def _event_payload(self, data):
+        payload = mutable_payload(data)
+        for field in ("carreras", "usuarios"):
+            if field in data:
+                values = self._sanitizar_campo_lista(data, field)
+                if hasattr(payload, "setlist"):
+                    payload.setlist(field, values)
+                else:
+                    payload[field] = values
+        return payload
 
-        if "carreras" in request.data:
-            mutable_data.setlist("carreras", self._sanitizar_campo_lista(request.data, "carreras"))
-        if "usuarios" in request.data:
-            mutable_data.setlist("usuarios", self._sanitizar_campo_lista(request.data, "usuarios"))
+    def create(self, request, *args, **kwargs):
+        mutable_data = self._event_payload(request.data)
 
         serializer = self.get_serializer(data=mutable_data)
         serializer.is_valid(raise_exception=True)
@@ -341,12 +348,7 @@ class EventoViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
-        mutable_data = request.data.copy()
-
-        if "carreras" in request.data:
-            mutable_data.setlist("carreras", self._sanitizar_campo_lista(request.data, "carreras"))
-        if "usuarios" in request.data:
-            mutable_data.setlist("usuarios", self._sanitizar_campo_lista(request.data, "usuarios"))
+        mutable_data = self._event_payload(request.data)
 
         partial = kwargs.pop("partial", False)
         serializer = self.get_serializer(instance, data=mutable_data, partial=partial)

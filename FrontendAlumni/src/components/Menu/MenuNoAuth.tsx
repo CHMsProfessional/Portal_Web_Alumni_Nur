@@ -5,7 +5,7 @@ import "./menu_css.css";
 
 const MenuNoAuth = () => {
     return (
-        <nav className="navbar navbar-expand-lg navbar-dark nur-navbar shadow-sm">
+        <nav className="navbar navbar-expand-xl navbar-dark nur-navbar shadow-sm">
             <div className="container nur-navbar__container">
                 <Link to={Routes.HOME} className="navbar-brand nur-navbar__brand">
                     <span className="nur-navbar__brandMark">
@@ -30,7 +30,7 @@ const MenuNoAuth = () => {
                 </button>
 
                 <div className="collapse navbar-collapse nur-navbar__collapse" id="navbarNoAuth">
-                    <ul className="navbar-nav ms-auto align-items-lg-center nur-navbar__nav">
+                    <ul className="navbar-nav ms-auto align-items-xl-center nur-navbar__nav">
                         <li className="nav-item">
                             <Link to={Routes.AUTH.LOGIN} className="nav-link nur-navbar__link">
                                 <FaArrowRightToBracket />

@@ -17,5 +17,5 @@ from .access_service import (
     clear_user_cache,
     clear_comunidad_members_cache,
     clear_evento_members_cache,
-    notify_new_news,
+    notificar_publicacion,
 )

@@ -1,9 +1,12 @@
+import type { ResultadoCorreo } from "../../components/AvisoCarreras";
 // src/models/Noticia/Noticia.ts
 
 import type { TipoNoticia } from "./TipoNoticia";
 import type { DestinoNoticia } from "./DestinoNoticia";
 
 export interface Noticia {
+    carreras?: number[];
+    notificacion?: ResultadoCorreo;
     id?: number;
 
     titulo?: string;

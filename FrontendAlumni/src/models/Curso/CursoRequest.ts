@@ -1,6 +1,8 @@
 // src/models/Curso/CursoRequest.ts
 
 export interface CursoRequest {
+    carreras?: number[];
+    notify_registered?: boolean;
     id?: number;
     titulo: string;
     descripcion?: string | null;

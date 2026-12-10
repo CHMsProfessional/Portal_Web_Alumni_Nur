@@ -1,3 +1,6 @@
+import { AvisoCarreras } from "../../components/AvisoCarreras";
+import CoverImage from "../../components/CoverImage";
+import { getErrorMessage } from "../../utils/errors";
 import {
     ChangeEvent,
     FormEvent,
@@ -150,29 +153,6 @@ const sanitizeOptionalUrl = (value: string): string => {
     return `https://${raw}`;
 };
 
-const getErrorMessage = (err: unknown): string => {
-    if (
-        typeof err === "object" &&
-        err !== null &&
-        "response" in err &&
-        typeof (err as { response?: unknown }).response === "object" &&
-        (err as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (err as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") return data;
-
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "Ocurrió un error inesperado al procesar la respuesta.";
-        }
-    }
-
-    if (err instanceof Error) return err.message;
-
-    return "Ocurrió un error inesperado.";
-};
 
 const revokePreviewIfNeeded = (value: string) => {
     if (value.startsWith("blob:")) {
@@ -193,7 +173,11 @@ const NoticiaForm = () => {
     const [imagenFile, setImagenFile] = useState<File | null>(null);
     const [imagenPreview, setImagenPreview] = useState<string>("");
     const [removeCurrentImage, setRemoveCurrentImage] = useState<boolean>(false);
-    const [notifyRegistered, setNotifyRegistered] = useState<boolean>(false);
+    const [notifyRegistered, setNotifyRegistered] = useState(!isEditing);
+    const [carreras, setCarreras] = useState<number[]>([]);
+    const vigente = form.publicado &&
+        (!form.fecha_inicio_publicacion || new Date(form.fecha_inicio_publicacion).getTime() <= Date.now()) &&
+        (!form.fecha_fin_publicacion || new Date(form.fecha_fin_publicacion).getTime() >= Date.now());
 
     const [comunidades, setComunidades] = useState<Comunidad[]>([]);
     const [eventos, setEventos] = useState<Evento[]>([]);
@@ -253,6 +237,7 @@ const NoticiaForm = () => {
                 if (!mounted) return;
 
                 setLoadedNoticia(noticia);
+                setCarreras(noticia.carreras ?? []);
 
                 setForm({
                     titulo: noticia.titulo ?? "",
@@ -509,7 +494,8 @@ const NoticiaForm = () => {
             publicado: form.publicado,
             destacado: form.destacado,
             orden: Number(form.orden || 0),
-            notify_registered: notifyRegistered,
+            carreras,
+            notify_registered: notifyRegistered && vigente && carreras.length > 0,
             fecha_inicio_publicacion: form.fecha_inicio_publicacion || null,
             fecha_fin_publicacion: form.fecha_fin_publicacion || null,
         };
@@ -566,11 +552,11 @@ const NoticiaForm = () => {
         const communityId = saved.comunidad ?? contextualCommunityId;
 
         if (communityId) {
-            navigate(Routes.ADMIN.NOTICIAS.COMUNIDAD_LIST_PARAM(communityId));
+            navigate(Routes.ADMIN.NOTICIAS.COMUNIDAD_LIST_PARAM(communityId), {state:{notificacion:saved.notificacion}});
             return;
         }
 
-        navigate(Routes.ADMIN.NOTICIAS.LIST);
+        navigate(Routes.ADMIN.NOTICIAS.LIST, {state:{notificacion:saved.notificacion}});
     };
 
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -632,9 +618,7 @@ const NoticiaForm = () => {
                             </h1>
 
                             <p className="noticia-form-hero__text">
-                                Configura una publicación enriquecida alineada al dominio actual
-                                de Noticias. El formulario construye el payload real esperado por
-                                el backend y adapta el contexto para Home o Comunidad.
+                                Elige dónde se mostrará la noticia y cuándo estará disponible.
                             </p>
 
                             <div className="noticia-form-hero__pills">
@@ -699,12 +683,6 @@ const NoticiaForm = () => {
                                         ? "Actualiza la noticia"
                                         : "Completa los datos de la noticia"}
                                 </h2>
-
-                                <p className="noticia-form-card__text">
-                                    La UI prioriza claridad editorial, mientras que el backend
-                                    valida consistencia entre tipo, destino, comunidad, evento y
-                                    acciones.
-                                </p>
                             </div>
                         </div>
 
@@ -1029,21 +1007,8 @@ const NoticiaForm = () => {
                                         </div>
 
                                         <div className="col-12">
-                                            <label className="noticia-form-switch">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={notifyRegistered}
-                                                    onChange={(e) =>
-                                                        setNotifyRegistered(e.target.checked)
-                                                    }
-                                                />
-                                                <span>
-                                                    <strong>Notificar a todos los registrados</strong>
-                                                    <small>
-                                                        Solo se enviará el aviso por correo si este check está marcado al guardar.
-                                                    </small>
-                                                </span>
-                                            </label>
+                                            <AvisoCarreras seleccion={carreras} cambiar={setCarreras} notificar={notifyRegistered}
+                                                marcar={setNotifyRegistered} habilitado={vigente} comunidad={form.destino === "COMUNIDAD"} />
                                         </div>
                                     </div>
                                 </div>
@@ -1095,7 +1060,7 @@ const NoticiaForm = () => {
 
                                     {imagenPreview ? (
                                         <div className="noticia-form-preview">
-                                            <img
+                                            <CoverImage category="noticias"
                                                 src={imagenPreview}
                                                 alt="Vista previa de noticia"
                                                 className="noticia-form-preview__image"
@@ -1191,8 +1156,8 @@ const NoticiaForm = () => {
                                                 Notificación
                                             </span>
                                             <strong>
-                                                {notifyRegistered
-                                                    ? "Se notificará a registrados"
+                                                {notifyRegistered && vigente && carreras.length > 0
+                                                    ? `Carreras seleccionadas: ${carreras.length}`
                                                     : "Sin notificación masiva"}
                                             </strong>
                                         </div>

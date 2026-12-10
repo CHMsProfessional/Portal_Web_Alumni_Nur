@@ -13,7 +13,7 @@
     --mcp-danger: var(--nur-color-danger, #d96b6b);
     --mcp-success: #3fb983;
 
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top right, rgba(200, 164, 93, 0.08), transparent 22%),
         radial-gradient(circle at top left, rgba(122, 162, 255, 0.06), transparent 26%),
@@ -24,7 +24,7 @@
 .mis-cursos-hero {
     position: relative;
     overflow: hidden;
-    padding: 3rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -443,9 +443,13 @@
         padding: 1.4rem 0 2.5rem;
     }
 
-    .mis-cursos-stats,
     .mis-cursos-toolbar__filters {
         grid-template-columns: 1fr;
+    }
+
+    .mis-cursos-stats {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .mis-cursos-hero__actions {
@@ -459,10 +463,6 @@
 }
 
 @media (max-width: 576px) {
-    .mis-cursos-hero {
-        padding: 2.4rem 0 1.8rem;
-    }
-
     .mis-cursos-hero__title {
         font-size: 1.9rem;
     }

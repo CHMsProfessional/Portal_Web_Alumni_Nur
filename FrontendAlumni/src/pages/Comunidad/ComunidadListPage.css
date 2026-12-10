@@ -1,5 +1,5 @@
 .comunidad-list-page {
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top left, rgba(240, 180, 41, 0.10), transparent 26%),
         radial-gradient(circle at top right, rgba(159, 32, 45, 0.10), transparent 24%),
@@ -10,7 +10,7 @@
 .comunidad-list-hero {
     position: relative;
     overflow: hidden;
-    padding: 3.4rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(135deg, rgba(124, 18, 28, 0.96) 0%, rgba(88, 14, 23, 0.95) 38%, rgba(18, 29, 49, 0.96) 100%);
     color: #ffffff;
@@ -503,10 +503,6 @@
 }
 
 @media (max-width: 992px) {
-    .comunidad-list-hero {
-        padding: 3rem 0 2rem;
-    }
-
     .comunidad-list-hero__grid {
         grid-template-columns: 1fr;
     }
@@ -522,7 +518,8 @@
     }
 
     .comunidad-list-hero__stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .comunidad-admin-card__actions {

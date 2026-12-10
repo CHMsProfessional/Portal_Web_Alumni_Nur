@@ -1,3 +1,4 @@
+import CoverImage from "../../components/CoverImage";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "animate.css";
@@ -20,7 +21,6 @@ import { DocumentoService } from "../../services/alumni/DocumentoService";
 import { Documento } from "../../models/Documento/Documento";
 import { Routes } from "../../routes/CONSTANTS";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 const getTipoLabel = (tipo?: Documento["tipo"]): string => {
     switch (tipo) {
@@ -250,8 +250,8 @@ const DocumentosListPage = () => {
                                     className="documento-admin-nur-card animate__animated animate__fadeInUp"
                                 >
                                     <div className="documento-admin-nur-card__media">
-                                        <img
-                                            src={doc.imagen_portada || placeholderImg}
+                                        <CoverImage category="documentos"
+                                            src={doc.imagen_portada}
                                             alt={doc.nombre || "Documento"}
                                             className="documento-admin-nur-card__image"
                                         />

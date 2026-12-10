@@ -12,7 +12,7 @@
     --cfp-accent: var(--nur-color-accent, #7aa2ff);
     --cfp-danger: var(--nur-color-danger, #d96b6b);
 
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top right, rgba(200, 164, 93, 0.08), transparent 22%),
         radial-gradient(circle at top left, rgba(122, 162, 255, 0.06), transparent 26%),
@@ -23,7 +23,7 @@
 .curso-form-hero {
     position: relative;
     overflow: hidden;
-    padding: 3.1rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import CoverImage from "../../components/CoverImage";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import "animate.css";
 import {
     FaBookOpen,
@@ -18,7 +19,6 @@ import { CarreraService } from "../../services/alumni/CarreraService";
 import { Documento } from "../../models/Documento/Documento";
 import { Carrera } from "../../models/Carrera/Carrera";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 const getTipoLabel = (tipo?: Documento["tipo"]): string => {
     switch (tipo) {
@@ -92,7 +92,7 @@ const DocumentosPage: React.FC = () => {
         }
     };
 
-    const cargarDocumentos = async (): Promise<void> => {
+    const cargarDocumentos = useCallback(async (): Promise<void> => {
         try {
             setLoading(true);
             setError("");
@@ -111,7 +111,7 @@ const DocumentosPage: React.FC = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [filtroTipo, filtroCarreraId]);
 
     useEffect(() => {
         void cargarCarreras();
@@ -119,7 +119,7 @@ const DocumentosPage: React.FC = () => {
 
     useEffect(() => {
         void cargarDocumentos();
-    }, [filtroTipo, filtroCarreraId]);
+    }, [cargarDocumentos]);
 
     const documentosFiltrados = useMemo(() => {
         const termino = filtroNombre.trim().toLowerCase();
@@ -359,8 +359,8 @@ const DocumentosPage: React.FC = () => {
                                                 className="documento-home-nur-card animate__animated animate__fadeInUp"
                                             >
                                                 <div className="documento-home-nur-card__media">
-                                                    <img
-                                                        src={doc.imagen_portada || placeholderImg}
+                                                    <CoverImage category="documentos"
+                                                        src={doc.imagen_portada}
                                                         alt={doc.nombre || "Documento"}
                                                         className="documento-home-nur-card__image"
                                                     />

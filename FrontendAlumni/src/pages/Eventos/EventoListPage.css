@@ -17,7 +17,7 @@
     --ealp-radius-lg: var(--nur-radius-lg, 22px);
     --ealp-radius-md: var(--nur-radius-md, 16px);
 
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top right, rgba(200, 164, 93, 0.08), transparent 22%),
         radial-gradient(circle at bottom left, rgba(122, 162, 255, 0.08), transparent 24%),
@@ -28,7 +28,7 @@
 .evento-admin-list-page__hero {
     position: relative;
     overflow: hidden;
-    padding: 2rem 0 1rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
 }
 
 .evento-admin-list-page__heroOverlay {
@@ -530,10 +530,6 @@
 }
 
 @media (max-width: 767px) {
-    .evento-admin-list-page__hero {
-        padding-top: 1.2rem;
-    }
-
     .evento-admin-list-page__heroTop,
     .evento-admin-list-page__filterBar,
     .evento-admin-list__card,
@@ -567,7 +563,8 @@
 
 @media (max-width: 575px) {
     .evento-admin-list-page__statsGrid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .evento-admin-list__badgeRow {

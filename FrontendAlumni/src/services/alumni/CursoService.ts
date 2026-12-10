@@ -12,6 +12,9 @@ export interface CursoActionResponse {
     error?: string;
 }
 
+const tiempoGuardado = (data: FormData | Partial<CursoRequest>) =>
+    (data instanceof FormData ? data.get("notify_registered") === "true" : data.notify_registered) ? 105000 : undefined;
+
 const assertPositiveInteger = (value: number, fieldName: string): void => {
     if (!Number.isInteger(value) || value <= 0) {
         throw new Error(`${fieldName} debe ser un entero positivo válido.`);
@@ -31,13 +34,13 @@ export const CursoService = {
     },
 
     async create(data: FormData | CursoRequest): Promise<Curso> {
-        const response = await api.post<Curso>("curso/", data);
+        const response = await api.post<Curso>("curso/", data, {timeout: tiempoGuardado(data)});
         return response.data;
     },
 
     async update(id: number, data: FormData | Partial<CursoRequest>): Promise<Curso> {
         assertPositiveInteger(id, "id");
-        const response = await api.put<Curso>(`curso/${id}/`, data);
+        const response = await api.put<Curso>(`curso/${id}/`, data, {timeout: tiempoGuardado(data)});
         return response.data;
     },
 

@@ -1,5 +1,5 @@
 .comunidades-home {
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top left, rgba(201, 169, 97, 0.16), transparent 28%),
         radial-gradient(circle at top right, rgba(255, 255, 255, 0.08), transparent 24%),
@@ -11,7 +11,7 @@
 .comunidades-home__hero {
     position: relative;
     overflow: hidden;
-    padding: 4.5rem 0 3rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -95,7 +95,7 @@
 }
 
 .comunidades-home__statCard {
-    padding: 1.25rem 1rem;
+    padding: 0.8rem 1rem;
     border-radius: 1.25rem;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -120,7 +120,7 @@
 }
 
 .comunidades-home__section {
-    padding: 3rem 0 0;
+    padding: var(--page-hero-top) 0 0;
 }
 
 .comunidades-home__section--alt {
@@ -417,7 +417,7 @@
     white-space: pre-wrap;
 }
 
-@media (max-width: 1199px) {
+@media (max-width: 991px) {
     .comunidades-home__heroGrid {
         grid-template-columns: 1fr;
     }
@@ -428,12 +428,9 @@
 }
 
 @media (max-width: 767px) {
-    .comunidades-home__hero {
-        padding-top: 3.6rem;
-    }
-
     .comunidades-home__heroStats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .comunidades-home__sectionHeader,

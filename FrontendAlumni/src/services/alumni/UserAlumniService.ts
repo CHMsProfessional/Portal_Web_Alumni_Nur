@@ -1,3 +1,4 @@
+import AuthService from "./AuthService";
 import api from "../Interceptors/interceptorsApiAccess";
 import apiContent from "../Interceptors/interceptorsApiContent";
 
@@ -14,6 +15,8 @@ const PERFIL_CACHE_KEY = "user_alumni_profile_completo";
 const PERFIL_CACHE_TTL_MS = 5 * 60 * 1000; // 5 min
 
 const setCachedPerfilCompleto = (data: UsuarioPerfil): void => {
+    const account = AuthService.getCurrentUserId();
+    if (!account || data.usuario?.user?.id !== account) return;
     const payload = {
         timestamp: Date.now(),
         data,
@@ -31,7 +34,7 @@ const getCachedPerfilCompleto = (): UsuarioPerfil | null => {
             data?: UsuarioPerfil;
         };
 
-        if (!parsed?.timestamp || !parsed?.data) {
+        if (!parsed?.timestamp || !parsed?.data?.usuario?.user?.id || parsed.data.usuario.user.id !== AuthService.getCurrentUserId()) {
             clearCachedPerfilCompleto();
             return null;
         }

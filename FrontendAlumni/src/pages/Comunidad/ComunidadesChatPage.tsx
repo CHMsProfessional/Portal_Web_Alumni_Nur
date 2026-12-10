@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { contentMediaSrc } from "../../utils/media";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import "animate.css";
 import "./ComunidadesChatPage.css";
@@ -65,8 +66,8 @@ const dedupeMensajes = (mensajes: MensajeComunidad[]): MensajeComunidad[] => {
 
 const buildUsuariosMap = (usuarios: Usuario[]): Record<number, Usuario> => {
     return usuarios.reduce<Record<number, Usuario>>((acc, usuario) => {
-        if (typeof usuario.id === "number") {
-            acc[usuario.id] = usuario;
+        if (typeof usuario.user?.id === "number") {
+            acc[usuario.user.id] = usuario;
         }
         return acc;
     }, {});
@@ -135,6 +136,7 @@ const ComunidadesChatPage: React.FC = () => {
     const comunidadId = Number(id);
 
     const [archivo, setArchivo] = useState<File | null>(null);
+    const [sendError, setSendError] = useState("");
     const [imagen, setImagen] = useState<File | null>(null);
     const [archivoNombre, setArchivoNombre] = useState("");
 
@@ -191,7 +193,7 @@ const ComunidadesChatPage: React.FC = () => {
         shouldAutoScrollRef.current = distanceToBottom <= BOTTOM_THRESHOLD_PX;
     };
 
-    const cargarDatosIniciales = async (): Promise<void> => {
+    const cargarDatosIniciales = useCallback(async (): Promise<void> => {
         if (!Number.isFinite(comunidadId) || comunidadId <= 0) {
             setError("ID de comunidad inválido.");
             setCargando(false);
@@ -234,7 +236,7 @@ const ComunidadesChatPage: React.FC = () => {
             setCargando(false);
             setCargandoInicial(false);
         }
-    };
+    }, [comunidadId]);
 
     useEffect(() => {
         void cargarDatosIniciales();
@@ -250,7 +252,7 @@ const ComunidadesChatPage: React.FC = () => {
                 clearTimeout(typingThrottleRef.current);
             }
         };
-    }, [comunidadId]);
+    }, [cargarDatosIniciales]);
 
     useEffect(() => {
         if (!usuario?.id || !comunidadId || error) {
@@ -264,6 +266,10 @@ const ComunidadesChatPage: React.FC = () => {
             socketService.connect(comunidadId, {
                 onOpen: () => {
                     setWsConectado(true);
+                    void MensajeComunidadService.listByComunidad(comunidadId).then(history => {
+                        if (socketServiceRef.current === socketService) setMensajes(prev => dedupeMensajes([...history, ...prev]));
+                    }).catch(() => {});
+
                 },
                 onClose: () => {
                     setWsConectado(false);
@@ -276,7 +282,7 @@ const ComunidadesChatPage: React.FC = () => {
                     setMensajes((prev) => appendMensajeSeguro(prev, mensaje));
                 },
                 onEscribiendo: (userId) => {
-                    if (!userId || userId === usuario.id) {
+                    if (!userId || userId === usuario.user?.id) {
                         return;
                     }
 
@@ -298,8 +304,9 @@ const ComunidadesChatPage: React.FC = () => {
 
         return () => {
             socketService.disconnect();
+            socketServiceRef.current = null;
         };
-    }, [comunidadId, usuario?.id, error]);
+    }, [comunidadId, usuario?.id, usuario?.user?.id, error]);
 
     useEffect(() => {
         if (cargandoInicial || mensajes.length === 0) {
@@ -322,7 +329,7 @@ const ComunidadesChatPage: React.FC = () => {
             return;
         }
 
-        socketServiceRef.current?.enviarEscribiendo();
+        socketServiceRef.current?.sendTyping();
         typingThrottleRef.current = setTimeout(() => {
             typingThrottleRef.current = null;
         }, TYPING_THROTTLE_MS);
@@ -347,6 +354,7 @@ const ComunidadesChatPage: React.FC = () => {
             return;
         }
 
+        setSendError("");
         setEnviando(true);
 
         try {
@@ -365,8 +373,6 @@ const ComunidadesChatPage: React.FC = () => {
 
                 const creado = await MensajeComunidadService.create(formData);
                 setMensajes((prev) => appendMensajeSeguro(prev, creado));
-            } else if (socketServiceRef.current?.isOpen()) {
-                socketServiceRef.current.enviarMensaje(texto);
             } else {
                 const creado = await MensajeComunidadService.create({
                     comunidad: comunidadId,
@@ -379,7 +385,7 @@ const ComunidadesChatPage: React.FC = () => {
             limpiarAdjunto();
             setUsuarioEscribiendoId(null);
         } catch (err) {
-            console.error("Error al enviar mensaje:", err);
+            setSendError("No se pudo enviar el mensaje. Vuelve a intentarlo.");
         } finally {
             setEnviando(false);
         }
@@ -428,12 +434,17 @@ const ComunidadesChatPage: React.FC = () => {
 
                             <h1 className="comunidad-chat-hero__title">{comunidadNombre}</h1>
 
-                            <p className="comunidad-chat-hero__text">
-                                Conversa en tiempo real, comparte archivos e imágenes y mantén la
-                                interacción activa con los miembros de tu comunidad.
-                            </p>
-
                             <div className="comunidad-chat-hero__chips">
+                                <span
+                                    className={`comunidad-chat-hero__statusBadge ${
+                                        wsConectado
+                                            ? "comunidad-chat-hero__statusBadge--online"
+                                            : "comunidad-chat-hero__statusBadge--offline"
+                                    }`}
+                                >
+                                    <FaWifi />
+                                    {wsConectado ? "En línea" : "Reconectando"}
+                                </span>
                                 <span className="comunidad-chat-hero__chip">
                                     <FaUsers />
                                     {totalMiembros} miembro{totalMiembros !== 1 ? "s" : ""}
@@ -451,32 +462,6 @@ const ComunidadesChatPage: React.FC = () => {
                             </div>
                         </div>
 
-                        <div className="comunidad-chat-hero__statusCard">
-                            <div className="comunidad-chat-hero__statusTop">
-                                <span className="comunidad-chat-hero__statusLabel">Conectividad</span>
-                                <span
-                                    className={`comunidad-chat-hero__statusBadge ${
-                                        wsConectado
-                                            ? "comunidad-chat-hero__statusBadge--online"
-                                            : "comunidad-chat-hero__statusBadge--offline"
-                                    }`}
-                                >
-                                    <FaWifi />
-                                    {wsConectado ? "WebSocket activo" : "Sin socket"}
-                                </span>
-                            </div>
-
-                            <div className="comunidad-chat-hero__statusMeta">
-                                <div className="comunidad-chat-hero__statusItem">
-                                    <span>Comunidad</span>
-                                    <strong>#{comunidad?.id ?? comunidadId}</strong>
-                                </div>
-                                <div className="comunidad-chat-hero__statusItem">
-                                    <span>Tu usuario</span>
-                                    <strong>{getUserDisplayName(usuario)}</strong>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </div>
             </section>
@@ -504,7 +489,7 @@ const ComunidadesChatPage: React.FC = () => {
                                         }`}
                                     >
                                         <FaCircleDot />
-                                        {wsConectado ? "En línea" : "Sin socket"}
+                                        {wsConectado ? "En línea" : "Reconectando"}
                                     </span>
                                 </div>
 
@@ -555,10 +540,7 @@ const ComunidadesChatPage: React.FC = () => {
                             <div className="comunidad-chat-card animate__animated animate__fadeInUp">
                                 <div className="comunidad-chat-card__header">
                                     <div className="comunidad-chat-card__headerCopy">
-                                        <h2>{comunidadNombre}</h2>
-                                        <p>
-                                            Canal principal de conversación de la comunidad.
-                                        </p>
+                                        <h2>Mensajes</h2>
                                     </div>
 
                                     <button
@@ -593,7 +575,7 @@ const ComunidadesChatPage: React.FC = () => {
                                             const autor = msg.autor_id
                                                 ? usuariosMap[msg.autor_id]
                                                 : undefined;
-                                            const esMio = usuario?.id === msg.autor_id;
+                                            const esMio = usuario?.user?.id === msg.autor_id;
                                             const autorNombre = getUserDisplayName(autor);
                                             const initials = getInitials(autorNombre);
 
@@ -637,7 +619,7 @@ const ComunidadesChatPage: React.FC = () => {
                                                         {msg.imagen && (
                                                             <div className="comunidad-chat-bubble__imageWrap">
                                                                 <img
-                                                                    src={msg.imagen}
+                                                                    src={contentMediaSrc(msg.imagen)}
                                                                     alt="Imagen enviada"
                                                                     className="comunidad-chat-bubble__image"
                                                                 />
@@ -646,7 +628,7 @@ const ComunidadesChatPage: React.FC = () => {
 
                                                         {msg.archivo && (
                                                             <a
-                                                                href={msg.archivo}
+                                                                href={contentMediaSrc(msg.archivo)}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className="comunidad-chat-bubble__file"
@@ -694,6 +676,7 @@ const ComunidadesChatPage: React.FC = () => {
                                         </div>
                                     )}
 
+                                    {sendError && <p role="alert">{sendError}</p>}
                                     <div className="comunidad-chat-composer__row">
                                         <label className="comunidad-chat-composer__attachBtn">
                                             <FaPaperclip />
@@ -799,7 +782,7 @@ const ComunidadesChatPage: React.FC = () => {
                                                 </div>
 
                                                 <a
-                                                    href={m.archivo || m.imagen || "#"}
+                                                    href={contentMediaSrc(m.archivo || m.imagen)}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="comunidad-chat-fileItem__link"

@@ -10,7 +10,7 @@
 .dashboard-alumni-hero {
     position: relative;
     overflow: hidden;
-    padding: 2.2rem 0 1.5rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
 }
 
 .dashboard-alumni-hero__bg {
@@ -466,10 +466,6 @@
 }
 
 @media (max-width: 991.98px) {
-    .dashboard-alumni-hero {
-        padding: 1.6rem 0 1.15rem;
-    }
-
     .dashboard-alumni-hero__content,
     .dashboard-profile-card,
     .dashboard-section {
@@ -477,7 +473,8 @@
     }
 
     .dashboard-alumni-stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 }
 
@@ -517,10 +514,6 @@
 }
 
 @media (max-width: 479.98px) {
-    .dashboard-alumni-hero {
-        padding-top: 1.05rem;
-    }
-
     .dashboard-alumni-hero__content,
     .dashboard-profile-card,
     .dashboard-section {

@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../utils/errors";
 import { ChangeEvent, FormEvent, JSX, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "animate.css";
@@ -75,32 +76,6 @@ const safeNumber = (value?: string): number | null => {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
-const prettyBackendError = (err: unknown): string => {
-    const error = err as {
-        response?: { data?: unknown };
-        message?: string;
-    };
-
-    const data = error?.response?.data;
-
-    if (!data) {
-        return error?.message || "Ocurrió un error inesperado.";
-    }
-
-    if (typeof data === "string") {
-        return data;
-    }
-
-    if (typeof data === "object") {
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "No se pudo interpretar la respuesta de error del servidor.";
-        }
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const isValidOptionalUrl = (value?: string | null): boolean => {
     const trimmed = value?.trim();
@@ -251,7 +226,7 @@ const ServicioAlumniForm = () => {
             navigate(Routes.ADMIN.SERVICIOS.LIST);
         } catch (err) {
             console.error("No se pudo guardar el servicio.", err);
-            setError(prettyBackendError(err));
+            setError(getErrorMessage(err));
         } finally {
             setLoading(false);
         }
@@ -336,7 +311,7 @@ const ServicioAlumniForm = () => {
                         {error && (
                             <div className="servicio-form-alert" role="alert">
                                 <strong>No se pudo guardar el servicio.</strong>
-                                <pre>{error}</pre>
+                                <p role="alert">{error}</p>
                             </div>
                         )}
 

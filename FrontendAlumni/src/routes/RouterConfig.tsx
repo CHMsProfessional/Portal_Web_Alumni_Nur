@@ -1,14 +1,15 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate, Outlet, useMatch } from "react-router-dom";
+import RouteLoadError from "./RouteLoadError";
 import { Routes } from "./CONSTANTS";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useSyncExternalStore } from "react";
 import "./Style_global.css";
 import ChatBotFloating from "../components/Chatbot/ChatBotFloating.tsx";
 
 // region Imports de componentes y páginas
 
 // Auth
-const LoginForm = lazy(() => import("../pages/auth/LoginForm.tsx"));
+import LoginForm from "../pages/auth/LoginForm";
 
 // Home
 const HomePage = lazy(() => import("../pages/HomePage"));
@@ -56,10 +57,10 @@ const NoticiasForm = lazy(() => import("../pages/Noticias/NoticiaForm.tsx"));
 const NoticiasDetallePage = lazy(() => import("../pages/Noticias/NoticiasDetallePage.tsx"));
 
 // Menus
-const MenuNoAuth = lazy(() => import("../components/Menu/MenuNoAuth.tsx"));
+import MenuNoAuth from "../components/Menu/MenuNoAuth";
 const Menu = lazy(() => import("../components/Menu/Menu.tsx"));
 const Footer = lazy(() => import("../components/Footer/Footer.tsx"));
-const FooterNoAuth = lazy(() => import("../components/Footer/FooterNoAuth.tsx"));
+import FooterNoAuth from "../components/Footer/FooterNoAuth";
 
 // Protected Route
 import ProtectedRoute from "../components/ProtectedRoute.tsx";
@@ -67,27 +68,43 @@ import AuthService, { AUTH_STATE_EVENT } from '../services/alumni/AuthService';
 
 // endregion
 
-const useAuthLayoutState = () => {
-    const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
-        AuthService.isAuthenticated()
-    );
-
-    useEffect(() => {
-        const syncAuthState = () => {
-            setIsAuthenticated(AuthService.isAuthenticated());
-        };
-
-        window.addEventListener(AUTH_STATE_EVENT, syncAuthState);
-        window.addEventListener("storage", syncAuthState);
-
-        return () => {
-            window.removeEventListener(AUTH_STATE_EVENT, syncAuthState);
-            window.removeEventListener("storage", syncAuthState);
-        };
-    }, []);
-
-    return isAuthenticated;
+const subscribeSession = (update: () => void) => {
+    let timer: number | undefined;
+    const check = () => {
+        window.clearTimeout(timer);
+        const remaining = AuthService.getAccessExpiry() - Date.now();
+        if (remaining > 0) timer = window.setTimeout(check, Math.min(remaining, 2147483647));
+        update();
+    };
+    window.addEventListener(AUTH_STATE_EVENT, check);
+    window.addEventListener("storage", check);
+    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    check();
+    return () => {
+        window.clearTimeout(timer);
+        window.removeEventListener(AUTH_STATE_EVENT, check);
+        window.removeEventListener("storage", check);
+        window.removeEventListener("pageshow", check);
+        document.removeEventListener("visibilitychange", check);
+    };
 };
+
+function SessionLayout() {
+    const session = useSyncExternalStore(subscribeSession, () =>
+        JSON.stringify([AuthService.sessionStatus(), AuthService.getCurrentUserId(), AuthService.isAdmin()])
+    );
+    const login = useMatch(Routes.AUTH.LOGIN);
+    const status = AuthService.sessionStatus();
+    useEffect(() => {
+        if (status === "renew") void AuthService.refreshSession();
+    }, [status]);
+    if (status === "renew") return <p role="status">Verificando sesión…</p>;
+    if (status === "anonymous" && !login) return <Navigate to={Routes.AUTH.LOGIN} replace />;
+    return <><Outlet key={session} />
+        {status === "authenticated" && !login && <ChatBotFloating key={session} />}
+    </>;
+}
 
 type RouteShellProps = {
     Component: React.ComponentType;
@@ -103,7 +120,6 @@ const ProtectedRouteShell = ({ Component, requireAdmin = false }: RouteShellProp
             </Suspense>
         </div>
         <Footer />
-        <ChatBotFloating />
     </div>
 );
 
@@ -119,26 +135,9 @@ const UnprotectedRouteShell = ({ Component }: RouteShellProps) => (
     </div>
 );
 
-const PublicHomeRouteShell = ({ Component }: RouteShellProps) => {
-    const isAuthenticated = useAuthLayoutState();
-
-    return (
-        <div className="main-wrapper">
-            {isAuthenticated ? <Menu /> : <MenuNoAuth />}
-            <div className="main-content">
-                <Suspense fallback={<div className="text-light text-center">Cargando...</div>}>
-                    <Component />
-                </Suspense>
-            </div>
-            {isAuthenticated ? <Footer /> : <FooterNoAuth />}
-            {isAuthenticated ? <ChatBotFloating /> : null}
-        </div>
-    );
-};
-
-export const routerConfig = createBrowserRouter([
+const routes = [
     // Homepage
-    { path: Routes.HOME, element: <PublicHomeRouteShell Component={HomePage} /> },
+    { path: Routes.HOME, element: <ProtectedRouteShell Component={HomePage} /> },
 
     // Rutas de autenticación
     { path: Routes.AUTH.LOGIN, element: <UnprotectedRouteShell Component={LoginForm} /> },
@@ -217,4 +216,9 @@ export const routerConfig = createBrowserRouter([
     // Rutas de usuario
     { path: Routes.USER.EDIT, element: <ProtectedRouteShell Component={PerfilUsuarioForm} /> },
     { path: Routes.USER.PROFILE(), element: <ProtectedRouteShell Component={PerfilUsuarioDashboard} /> },
+    { path: "*", element: <RouteLoadError notFound /> },
+];
+
+export const routerConfig = createBrowserRouter([
+    { element: <SessionLayout />, errorElement: <RouteLoadError />, children: routes },
 ]);

@@ -1,4 +1,6 @@
+import CoverImage from "../../components/CoverImage";
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getErrorMessage } from "../../utils/errors";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Modal } from "react-bootstrap";
@@ -24,11 +26,7 @@ import { CursoService } from "../../services/alumni/CursoService";
 import UserAlumniService from "../../services/alumni/UserAlumniService";
 import { Curso } from "../../models/Curso/Curso";
 import { Routes } from "../../routes/CONSTANTS";
-import { resolveMediaSrc } from "../../utils/media";
-import { resolveEnvUrl } from "../../utils/runtimeUrls";
 
-const placeholderImg = "/placeholder-comunidad.png";
-const CONTENT_MEDIA_URL = resolveEnvUrl(import.meta.env.VITE_CONTENT_MEDIA_URL || "");
 
 const formatearFecha = (fecha?: string | null): string => {
     if (!fecha) return "No definida";
@@ -81,55 +79,6 @@ const parseDateValue = (fecha?: string | null): number => {
     return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
 };
 
-const resolveDetalleRoute = (cursoId: number): string => {
-    const routesAny = Routes as any;
-
-    const candidateFns = [
-        routesAny?.ALUMNI?.CURSOS?.DETALLE_PARAM,
-        routesAny?.CURSOS?.DETALLE_PARAM,
-        routesAny?.CURSO?.DETALLE_PARAM,
-    ];
-
-    const fn = candidateFns.find((item: unknown) => typeof item === "function") as
-        | ((id: number) => string)
-        | undefined;
-
-    return fn ? fn(cursoId) : `/cursos/${cursoId}`;
-};
-
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object"
-    ) {
-        const response = (error as { response?: { data?: unknown } }).response;
-        const data = response?.data;
-
-        if (typeof data === "string") return data;
-
-        if (typeof data === "object" && data !== null) {
-            if ("error" in data && typeof (data as { error?: unknown }).error === "string") {
-                return (data as { error: string }).error;
-            }
-
-            if ("detail" in data && typeof (data as { detail?: unknown }).detail === "string") {
-                return (data as { detail: string }).detail;
-            }
-
-            if ("message" in data && typeof (data as { message?: unknown }).message === "string") {
-                return (data as { message: string }).message;
-            }
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const CursosDisponiblesPage = () => {
     const navigate = useNavigate();
@@ -173,6 +122,7 @@ const CursosDisponiblesPage = () => {
 
             const disponibles = (cursosData ?? [])
                 .filter((curso) => {
+                    if (!curso.inscripcion_abierta) return false;
                     if (!userId) return true;
                     return !CursoService.isUserInscrito(curso, userId);
                 })
@@ -358,7 +308,6 @@ const CursosDisponiblesPage = () => {
                     {isAdmin && (
                         <div className="cursos-disponibles-admin-note">
                             Como administrador, aquí ves los cursos a los que tu usuario actual aún no está inscrito.
-                            La administración global del catálogo sigue estando separada.
                         </div>
                     )}
                 </div>
@@ -464,8 +413,8 @@ const CursosDisponiblesPage = () => {
                                         className="curso-disponible-card animate__animated animate__fadeInUp"
                                     >
                                         <div className="curso-disponible-card__media">
-                                            <img
-                                                src={resolveMediaSrc(CONTENT_MEDIA_URL, curso.imagen_portada, placeholderImg)}
+                                            <CoverImage category="cursos"
+                                                src={curso.imagen_portada}
                                                 alt={curso.titulo || "Curso"}
                                                 className="curso-disponible-card__image"
                                             />
@@ -524,7 +473,7 @@ const CursosDisponiblesPage = () => {
                                                     className="nur-btn nur-btn--ghost"
                                                     onClick={() => {
                                                         if (curso.id) {
-                                                            navigate(resolveDetalleRoute(curso.id));
+                                                            navigate(Routes.CURSOS.DETAIL_PARAM(curso.id));
                                                         }
                                                     }}
                                                     disabled={!curso.id}

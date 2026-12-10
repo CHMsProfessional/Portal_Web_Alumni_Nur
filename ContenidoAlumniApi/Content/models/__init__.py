@@ -8,3 +8,4 @@ from .Comunidad import Comunidad
 from .Evento import Evento
 from .Testimonio import Testimonio
 from .ServicioAlumni import ServicioAlumni
+from .Asistente import HiloAsistente, TurnoAsistente

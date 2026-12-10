@@ -1,3 +1,4 @@
+import CoverImage from "../../components/CoverImage";
 import { useEffect, useMemo, useState } from "react";
 import "animate.css";
 import {
@@ -17,7 +18,6 @@ import "./EventoHomePage.css";
 import type { Evento } from "../../models/Evento/Evento";
 import { EventoService } from "../../services/alumni/EventoService";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 type FeedbackState = {
     type: "success" | "error";
@@ -356,8 +356,8 @@ const EventoHomePage = () => {
                 key={evento.id}
             >
                 <div className="evento-nur-card__media">
-                    <img
-                        src={evento.imagen_portada || placeholderImg}
+                    <CoverImage category="eventos"
+                        src={evento.imagen_portada}
                         alt={evento.titulo || "Evento"}
                         className="evento-nur-card__image"
                     />

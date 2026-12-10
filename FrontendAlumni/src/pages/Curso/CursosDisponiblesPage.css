@@ -13,7 +13,7 @@
     --cdp-danger: var(--nur-color-danger, #d96b6b);
     --cdp-success: #3fb983;
 
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top right, rgba(200, 164, 93, 0.08), transparent 22%),
         radial-gradient(circle at top left, rgba(122, 162, 255, 0.06), transparent 26%),
@@ -24,7 +24,7 @@
 .cursos-disponibles-hero {
     position: relative;
     overflow: hidden;
-    padding: 3rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -469,10 +469,14 @@
         padding: 1.4rem 0 2.5rem;
     }
 
-    .cursos-disponibles-stats,
     .cursos-disponibles-toolbar__filters,
     .curso-disponible-card__footer {
         grid-template-columns: 1fr;
+    }
+
+    .cursos-disponibles-stats {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .cursos-disponibles-hero__actions {
@@ -486,10 +490,6 @@
 }
 
 @media (max-width: 576px) {
-    .cursos-disponibles-hero {
-        padding: 2.4rem 0 1.8rem;
-    }
-
     .cursos-disponibles-hero__title {
         font-size: 1.9rem;
     }

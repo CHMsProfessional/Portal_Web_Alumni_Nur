@@ -1,3 +1,4 @@
+import CoverImage from "../../components/CoverImage";
 import { useEffect, useMemo, useState } from "react";
 import "animate.css";
 import { useNavigate } from "react-router-dom";
@@ -28,7 +29,6 @@ import { Routes } from "../../routes/CONSTANTS";
 
 type EstadoFiltro = "TODOS" | "ACTIVO" | "FINALIZADO" | "CANCELADO";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 const formatearFecha = (fecha?: string | null): string => {
     if (!fecha) return "Sin fecha";
@@ -267,8 +267,8 @@ const EventoListPage = () => {
                 className="evento-admin-list__card animate__animated animate__fadeInUp"
             >
                 <div className="evento-admin-list__cardMedia">
-                    <img
-                        src={evento.imagen_portada || placeholderImg}
+                    <CoverImage category="eventos"
+                        src={evento.imagen_portada}
                         alt={evento.titulo || "Evento"}
                         className="evento-admin-list__cardImage"
                     />

@@ -210,14 +210,18 @@
   color: var(--color-primary-900);
 }
 
-.nur-btn--outline {
-  color: var(--text-primary);
-  border-color: var(--border-color-strong);
+.nur-btn--outline,
+.nur-btn--ghost-light {
+  background: transparent;
+  color: inherit;
+  border-color: currentColor;
 }
 
-.nur-btn--outline:hover {
+.nur-btn--outline:hover,
+.nur-btn--ghost-light:hover {
+  background: rgba(122, 162, 255, 0.12);
   border-color: var(--color-primary-400);
-  color: var(--color-primary-700);
+  color: inherit;
 }
 
 .nur-btn--danger {

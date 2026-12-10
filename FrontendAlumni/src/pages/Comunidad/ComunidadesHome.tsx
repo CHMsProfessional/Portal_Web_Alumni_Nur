@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import CoverImage from "../../components/CoverImage";
+import { getErrorMessage } from "../../utils/errors";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Modal, Spinner } from "react-bootstrap";
 import "animate.css";
@@ -31,37 +33,9 @@ import UserAlumniService from "../../services/alumni/UserAlumniService";
 import { CarreraService } from "../../services/alumni/CarreraService";
 import { ComunidadService } from "../../services/alumni/ComunidadService";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 type ComunidadesAgrupadas = Record<string, Comunidad[]>;
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object" &&
-        (error as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (error as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") {
-            return data;
-        }
-
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "Ocurrió un error inesperado al procesar la respuesta.";
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const normalizeText = (value?: string | null): string => value?.trim() ?? "";
 
@@ -103,7 +77,7 @@ const ComunidadesHome = () => {
         return carrerasMap.get(carreraUsuarioId)?.nombre ?? `Carrera ${carreraUsuarioId}`;
     }, [usuario?.carrera_nombre, carreraUsuarioId, carrerasMap]);
 
-    const isMember = (comunidad: Comunidad): boolean => {
+    const isMember = useCallback((comunidad: Comunidad): boolean => {
         if (!usuarioId) return false;
 
         if (typeof comunidad.pertenece_usuario_actual === "boolean") {
@@ -111,15 +85,15 @@ const ComunidadesHome = () => {
         }
 
         return (comunidad.usuarios ?? []).includes(usuarioId);
-    };
+    }, [usuarioId]);
 
-    const isSuggestedForUser = (comunidad: Comunidad): boolean => {
+    const isSuggestedForUser = useCallback((comunidad: Comunidad): boolean => {
         if (!usuarioId || carreraUsuarioId === null) return false;
         if (isMember(comunidad)) return false;
 
         const carrerasComunidad = comunidad.carreras ?? [];
         return carrerasComunidad.includes(carreraUsuarioId);
-    };
+    }, [usuarioId, carreraUsuarioId, isMember]);
 
     const getMiembrosCount = (comunidad: Comunidad): number => {
         return comunidad.total_miembros ?? comunidad.usuarios?.length ?? 0;
@@ -159,7 +133,7 @@ const ComunidadesHome = () => {
 
                 return normalizeText(a.nombre).localeCompare(normalizeText(b.nombre));
             });
-    }, [comunidades, comunidadesDesdePerfil, usuarioId]);
+    }, [comunidades, comunidadesDesdePerfil, isMember]);
 
     const comunidadesSugeridas = useMemo<Comunidad[]>(() => {
         const idsUnidas = new Set(
@@ -184,10 +158,10 @@ const ComunidadesHome = () => {
 
                 return normalizeText(a.nombre).localeCompare(normalizeText(b.nombre));
             });
-    }, [comunidades, comunidadesUnidas, usuarioId, carreraUsuarioId]);
+    }, [comunidades, comunidadesUnidas, isSuggestedForUser]);
 
     const agrupadas = useMemo<ComunidadesAgrupadas>(() => {
-        const resultado: ComunidadesAgrupadas = {};
+        const resultado: ComunidadesAgrupadas = Object.create(null);
         const idsUnidas = new Set(
             comunidadesUnidas
                 .map((item) => item.id)
@@ -197,22 +171,13 @@ const ComunidadesHome = () => {
         comunidades.forEach((comunidad) => {
             if (typeof comunidad.id === "number" && idsUnidas.has(comunidad.id)) return;
 
-            const carrerasIds = comunidad.carreras ?? [];
-
-            carrerasIds.forEach((carreraId) => {
-                const carrera = carrerasMap.get(carreraId);
-                const nombreCarrera = carrera?.nombre ?? `Carrera ${carreraId}`;
-
-                if (!resultado[nombreCarrera]) {
-                    resultado[nombreCarrera] = [];
-                }
-
-                const yaExiste = resultado[nombreCarrera].some((item) => item.id === comunidad.id);
-
-                if (!yaExiste) {
-                    resultado[nombreCarrera].push(comunidad);
-                }
-            });
+            const grupos = (comunidad.carreras ?? []).map(id =>
+                carrerasMap.get(id)?.nombre ?? `Carrera ${id}`
+            );
+            if (!grupos.length) grupos.push("Comunidades generales");
+            for (const nombre of new Set(grupos)) {
+                (resultado[nombre] ??= []).push(comunidad);
+            }
         });
 
         Object.keys(resultado).forEach((key) => {
@@ -346,8 +311,8 @@ const ComunidadesHome = () => {
             <article className="col-12 col-md-6 col-xl-4" key={`${action}-${comunidadId}`}>
                 <div className="comunidades-home__card animate__animated animate__fadeInUp">
                     <div className="comunidades-home__cardMedia">
-                        <img
-                            src={comunidad.imagen_portada || placeholderImg}
+                        <CoverImage category="comunidades"
+                            src={comunidad.imagen_portada}
                             alt={comunidad.nombre || "Comunidad Alumni"}
                             className="comunidades-home__cardImage"
                         />
@@ -594,8 +559,7 @@ const ComunidadesHome = () => {
                             </span>
                             <h2 className="comunidades-home__sectionTitle">Tus espacios actuales</h2>
                             <p className="comunidades-home__sectionText">
-                                Ingresa a tus comunidades actuales. Por compatibilidad, el acceso sigue
-                                apuntando al flujo legacy mientras migramos la experiencia completa del hub y conversaciones.
+                                Abre una comunidad para ver sus conversaciones y recursos.
                             </p>
                         </div>
                     </div>
@@ -664,7 +628,7 @@ const ComunidadesHome = () => {
                                 Catálogo de comunidades académicas
                             </h2>
                             <p className="comunidades-home__sectionText">
-                                Explora comunidades abiertas organizadas según la carrera a la que están vinculadas.
+                                Explora las comunidades generales y las vinculadas a cada carrera.
                             </p>
                         </div>
                     </div>
@@ -674,8 +638,7 @@ const ComunidadesHome = () => {
                             <FaUsers />
                             <h3>No hay comunidades disponibles para mostrar</h3>
                             <p>
-                                El catálogo agrupado aparecerá aquí cuando existan comunidades relacionadas
-                                a carreras registradas.
+                                Aquí aparecerán otras comunidades activas a las que puedas unirte.
                             </p>
                         </div>
                     ) : (

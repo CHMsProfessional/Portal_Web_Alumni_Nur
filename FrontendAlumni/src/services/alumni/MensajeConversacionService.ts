@@ -98,10 +98,10 @@ export const MensajeConversacionService = {
     async listByConversacion(
         conversacionId: number
     ): Promise<MensajeConversacion[]> {
-        const response = await api.get<MensajeConversacion[]>(
+        const response = await api.get<{mensajes: MensajeConversacion[]}>(
             `conversaciones/${conversacionId}/mensajes/`
         );
-        return response.data;
+        return response.data.mensajes;
     },
 
     async create(

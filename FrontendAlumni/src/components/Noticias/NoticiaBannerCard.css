@@ -58,7 +58,7 @@
 }
 
 .noticia-banner-card--featured .noticia-banner-card__image {
-    min-height: 360px;
+    min-height: clamp(14rem, 32svh, 21rem);
 }
 
 .noticia-banner-card--compact .noticia-banner-card__image {
@@ -79,7 +79,7 @@
 }
 
 .noticia-banner-card--featured .noticia-banner-card__placeholder {
-    min-height: 360px;
+    min-height: clamp(14rem, 32svh, 21rem);
 }
 
 .noticia-banner-card--compact .noticia-banner-card__placeholder {
@@ -233,7 +233,8 @@
 
     .noticia-banner-card--featured .noticia-banner-card__image,
     .noticia-banner-card--featured .noticia-banner-card__placeholder {
-        min-height: 260px;
+        height: clamp(10rem, 28svh, 16rem);
+        min-height: 0;
     }
 }
 
@@ -243,8 +244,7 @@
     }
 
     .noticia-banner-card__actions {
-        flex-direction: column;
-        align-items: stretch;
+        gap: 0.5rem;
     }
 
     .noticia-banner-card__action {

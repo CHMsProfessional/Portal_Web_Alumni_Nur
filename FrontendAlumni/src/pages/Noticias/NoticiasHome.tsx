@@ -1,3 +1,6 @@
+import { Link } from "react-router-dom";
+import { Routes } from "../../routes/CONSTANTS";
+import CoverImage from "../../components/CoverImage";
 import { useEffect, useMemo, useState } from "react";
 import "animate.css";
 import {
@@ -12,7 +15,6 @@ import "./NoticiasHome.css";
 import { Noticia } from "../../models/Noticia/Noticia";
 import { NoticiaService } from "../../services/alumni/NoticiaService";
 
-const placeholderImg = "/placeholder-comunidad.png";
 
 const formatearFecha = (fecha?: string | null): string => {
     if (!fecha) return "Fecha no disponible";
@@ -44,7 +46,7 @@ const NoticiasHome = () => {
         setError("");
 
         try {
-            const data = await NoticiaService.list();
+            const data = await NoticiaService.list({ publicado: true, vigente: true });
             setNoticias(data);
         } catch (err) {
             console.error("Error al cargar noticias:", err);
@@ -86,8 +88,7 @@ const NoticiasHome = () => {
 
                             <p className="noticias-home-nur-hero__text">
                                 Consulta publicaciones institucionales, novedades relevantes y
-                                comunicados dirigidos a graduados. La carga, el ordenamiento y la
-                                visualización siguen la lógica ya saneada del módulo actual.
+                                comunicados dirigidos a graduados.
                             </p>
                         </div>
 
@@ -148,8 +149,8 @@ const NoticiasHome = () => {
                             {noticiaDestacada && (
                                 <section className="noticias-home-nur-featured animate__animated animate__fadeInUp">
                                     <div className="noticias-home-nur-featured__media">
-                                        <img
-                                            src={noticiaDestacada.imagen || placeholderImg}
+                                        <CoverImage category="noticias"
+                                            src={noticiaDestacada.imagen}
                                             alt={noticiaDestacada.titulo || "Noticia destacada"}
                                             className="noticias-home-nur-featured__image"
                                         />
@@ -158,11 +159,11 @@ const NoticiasHome = () => {
 
                                     <div className="noticias-home-nur-featured__body">
                                         <span className="noticias-home-nur-featured__badge">
-                                            Destacada
+                                            {noticiaDestacada.destacado ? "Destacada" : "Última publicación"}
                                         </span>
 
                                         <h2 className="noticias-home-nur-featured__title">
-                                            {noticiaDestacada.titulo || "Noticia sin título"}
+                                            <Link to={Routes.NOTICIAS_DETALLE_PARAM(noticiaDestacada.id)}>{noticiaDestacada.titulo || "Noticia sin título"}</Link>
                                         </h2>
 
                                         <p className="noticias-home-nur-featured__text">
@@ -208,8 +209,8 @@ const NoticiasHome = () => {
                                                   className="noticia-nur-card animate__animated animate__fadeInUp"
                                               >
                                                   <div className="noticia-nur-card__media">
-                                                      <img
-                                                          src={noticia.imagen || placeholderImg}
+                                                      <CoverImage category="noticias"
+                                                          src={noticia.imagen}
                                                           className="noticia-nur-card__image"
                                                           alt={noticia.titulo || "Noticia"}
                                                       />
@@ -218,7 +219,7 @@ const NoticiasHome = () => {
 
                                                   <div className="noticia-nur-card__body">
                                                       <h3 className="noticia-nur-card__title">
-                                                          {noticia.titulo || "Noticia sin título"}
+                                                          <Link to={Routes.NOTICIAS_DETALLE_PARAM(noticia.id)}>{noticia.titulo || "Noticia sin título"}</Link>
                                                       </h3>
 
                                                       <p className="noticia-nur-card__text">

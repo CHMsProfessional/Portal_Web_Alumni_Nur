@@ -1,3 +1,4 @@
+import CoverImage from "../../components/CoverImage";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -20,11 +21,7 @@ import { CursoService } from "../../services/alumni/CursoService";
 import UserAlumniService from "../../services/alumni/UserAlumniService";
 import { Curso } from "../../models/Curso/Curso";
 import { Routes } from "../../routes/CONSTANTS";
-import { resolveMediaSrc } from "../../utils/media";
-import { resolveEnvUrl } from "../../utils/runtimeUrls";
 
-const placeholderImg = "/placeholder-comunidad.png";
-const CONTENT_MEDIA_URL = resolveEnvUrl(import.meta.env.VITE_CONTENT_MEDIA_URL || "");
 
 const formatearFecha = (fecha?: string | null): string => {
     if (!fecha) return "No definida";
@@ -75,22 +72,6 @@ const parseDateValue = (fecha?: string | null): number => {
 
     const time = new Date(fecha).getTime();
     return Number.isNaN(time) ? Number.MAX_SAFE_INTEGER : time;
-};
-
-const resolveDetalleRoute = (cursoId: number): string => {
-    const routesAny = Routes as any;
-
-    const candidateFns = [
-        routesAny?.ALUMNI?.CURSOS?.DETALLE_PARAM,
-        routesAny?.CURSOS?.DETALLE_PARAM,
-        routesAny?.CURSO?.DETALLE_PARAM,
-    ];
-
-    const fn = candidateFns.find((item: unknown) => typeof item === "function") as
-        | ((id: number) => string)
-        | undefined;
-
-    return fn ? fn(cursoId) : `/cursos/${cursoId}`;
 };
 
 const MisCursosPage = () => {
@@ -273,7 +254,6 @@ const MisCursosPage = () => {
                     {isAdmin && (
                         <div className="mis-cursos-admin-note">
                             Como administrador, aquí estás viendo tus cursos inscritos como usuario.
-                            La gestión completa del catálogo se mantiene en el módulo administrativo.
                         </div>
                     )}
                 </div>
@@ -379,8 +359,8 @@ const MisCursosPage = () => {
                                         className="mis-curso-card animate__animated animate__fadeInUp"
                                     >
                                         <div className="mis-curso-card__media">
-                                            <img
-                                                src={resolveMediaSrc(CONTENT_MEDIA_URL, curso.imagen_portada, placeholderImg)}
+                                            <CoverImage category="cursos"
+                                                src={curso.imagen_portada}
                                                 alt={curso.titulo || "Curso"}
                                                 className="mis-curso-card__image"
                                             />
@@ -439,7 +419,7 @@ const MisCursosPage = () => {
                                                     className="nur-btn nur-btn--primary"
                                                     onClick={() => {
                                                         if (curso.id) {
-                                                            navigate(resolveDetalleRoute(curso.id));
+                                                            navigate(Routes.CURSOS.DETAIL_PARAM(curso.id));
                                                         }
                                                     }}
                                                     disabled={!curso.id || !currentUserId}

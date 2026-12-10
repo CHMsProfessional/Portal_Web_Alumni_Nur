@@ -1,3 +1,4 @@
+import { getErrorMessage } from "../../utils/errors";
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Select, { MultiValue } from "react-select";
@@ -38,33 +39,6 @@ type FieldErrors = {
     descripcion?: string;
 };
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object" &&
-        (error as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (error as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") {
-            return data;
-        }
-
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "Ocurrió un error inesperado al procesar la respuesta.";
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const ComunidadForm = () => {
     const { id } = useParams();
@@ -441,7 +415,7 @@ const ComunidadForm = () => {
                         {error && (
                             <div className="comunidad-form-alert" role="alert">
                                 <strong>No se pudo guardar la comunidad.</strong>
-                                <pre>{error}</pre>
+                                <p role="alert">{error}</p>
                             </div>
                         )}
 
@@ -538,8 +512,7 @@ const ComunidadForm = () => {
                                                     readOnly
                                                 />
                                                 <small className="comunidad-form-help">
-                                                    Este valor lo administra el backend y se usa para
-                                                    identificación amigable del recurso.
+                                                    Identificador de la comunidad.
                                                 </small>
                                             </div>
                                         ) : null}
@@ -597,7 +570,7 @@ const ComunidadForm = () => {
                                         />
                                         <small className="comunidad-form-help">
                                             Puedes dejar la comunidad sin miembros y permitir que los
-                                            usuarios se incorporen después según tu flujo funcional.
+                                            usuarios se incorporen después.
                                         </small>
                                     </div>
                                 </div>

@@ -3,7 +3,19 @@ from django.utils.text import slugify
 from django.utils import timezone
 
 
+class ConversacionesQuerySet(models.QuerySet):
+    def visibles_para(self, user):
+        if getattr(user, "is_admin", False):
+            return self
+        perfil = getattr(user, "alumni_id", None)
+        if perfil is None:
+            return self.none()
+        return self.filter(comunidad__usuarios__contains=[perfil])
+
+
 class ConversacionComunidad(models.Model):
+    objects = ConversacionesQuerySet.as_manager()
+
     class EstadoConversacion(models.TextChoices):
         ABIERTA = "ABIERTA", "Abierta"
         CERRADA = "CERRADA", "Cerrada"

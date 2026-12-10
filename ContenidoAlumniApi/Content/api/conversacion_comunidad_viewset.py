@@ -1,7 +1,12 @@
+from Content.views.media import attachment_url
+from Content.services.form_data import mutable_payload
+from Content.services.chat_events import publish_after_commit
 from rest_framework import serializers, viewsets, status
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 
 from Content.models import Comunidad, ConversacionComunidad
 from Content.auth import JWTAuthentication
@@ -58,6 +63,12 @@ class ConversacionComunidadSerializer(serializers.ModelSerializer):
             "ultimo_mensaje_at",
         ]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if data.get("imagen"):
+            data["imagen"] += "?privada=1"
+        return data
+
     def _get_request_user_id(self):
         request = self.context.get("request")
         user = getattr(request, "user", None)
@@ -92,13 +103,13 @@ class ConversacionComunidadSerializer(serializers.ModelSerializer):
         user_id = self._get_request_user_id()
         if user_id is None:
             return False
-        return obj.comunidad.tiene_usuario(user_id)
+        return obj.comunidad.tiene_usuario(getattr(self.context["request"].user, "alumni_id", None))
 
     def get_puede_escribir(self, obj):
         user_id = self._get_request_user_id()
         if user_id is None:
             return False
-        return obj.comunidad.tiene_usuario(user_id) and obj.esta_abierta()
+        return obj.comunidad.activo and self.get_es_miembro_comunidad(obj) and obj.esta_abierta()
 
     def get_puede_cerrar(self, obj):
         user_id = self._get_request_user_id()
@@ -145,7 +156,7 @@ class ConversacionComunidadSerializer(serializers.ModelSerializer):
         if instance is None:
             if user_id is None:
                 raise serializers.ValidationError("No se pudo determinar el usuario autenticado.")
-            if not comunidad.tiene_usuario(user_id):
+            if not comunidad.tiene_usuario(getattr(user, "alumni_id", None)):
                 raise serializers.ValidationError({
                     "comunidad": "Solo los miembros de la comunidad pueden crear conversaciones."
                 })
@@ -153,6 +164,7 @@ class ConversacionComunidadSerializer(serializers.ModelSerializer):
         return attrs
 
 
+@method_decorator(never_cache, name="dispatch")
 class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
     queryset = ConversacionComunidad.objects.select_related("comunidad").all()
     serializer_class = ConversacionComunidadSerializer
@@ -170,16 +182,10 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
         "mensajes": [Allowed],
     }
 
-    def get_authenticators(self):
-        action = getattr(self, "action", None)
-
-        if action in ["list", "retrieve"]:
-            return []
-
-        return [auth() for auth in self.authentication_classes]
-
     def get_queryset(self):
         queryset = ConversacionComunidad.objects.select_related("comunidad").all()
+        if self.action != "mensajes":
+            queryset = queryset.visibles_para(self.request.user)
 
         comunidad = self.request.query_params.get("comunidad")
         estado = self.request.query_params.get("estado")
@@ -200,7 +206,7 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
             queryset = queryset.filter(activa=activa_bool)
 
         if mine is not None and mine.lower() in ["true", "1", "yes", "y"]:
-            user_id = getattr(self.request.user, "id", None)
+            user_id = getattr(self.request.user, "alumni_id", None)
             try:
                 user_id = int(user_id)
             except (TypeError, ValueError):
@@ -237,6 +243,12 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
 
         return False
 
+    @staticmethod
+    def _publish_status(conversacion):
+        publish_after_commit(f"conversacion_{conversacion.pk}", {
+            "type": "chat.status", "estado": conversacion.estado,
+        })
+
     def _puede_gestionar_conversacion(self, conversacion):
         user_id = self._request_user_id()
         if user_id is None:
@@ -244,7 +256,7 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
         return user_id == conversacion.creador_id or self._is_admin()
 
     def create(self, request, *args, **kwargs):
-        data = request.data.copy()
+        data = mutable_payload(request.data)
 
         if "activa" not in data or data.get("activa") in [None, ""]:
             data["activa"] = "true"
@@ -296,6 +308,7 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
             )
 
         conversacion.cerrar(user_id=self._request_user_id(), save=True)
+        self._publish_status(conversacion)
 
         return Response(
             {
@@ -325,6 +338,7 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
             )
 
         conversacion.reabrir(save=True)
+        self._publish_status(conversacion)
 
         return Response(
             {
@@ -338,6 +352,9 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
     def mensajes(self, request, pk=None):
         conversacion = self.get_object()
 
+        if not self._is_admin() and not conversacion.comunidad.tiene_usuario(getattr(request.user, "alumni_id", None)):
+            return Response({"detail": "Esta conversación es privada."}, status=status.HTTP_403_FORBIDDEN)
+
         data = []
         for mensaje in conversacion.mensajes.filter(estado="ACTIVO").order_by("fecha_envio"):
             data.append({
@@ -345,8 +362,8 @@ class ConversacionComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet)
                 "conversacion": mensaje.conversacion_id,
                 "autor_id": mensaje.autor_id,
                 "contenido": mensaje.contenido,
-                "archivo": mensaje.archivo.url if mensaje.archivo else None,
-                "imagen": mensaje.imagen.url if mensaje.imagen else None,
+                "archivo": attachment_url(mensaje, "archivo"),
+                "imagen": attachment_url(mensaje, "imagen"),
                 "estado": mensaje.estado,
                 "fecha_envio": mensaje.fecha_envio,
                 "fecha_actualizacion": mensaje.fecha_actualizacion,

@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import CoverImage from "../../components/CoverImage";
+import { getErrorMessage } from "../../utils/errors";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useNavigationType, useParams } from "react-router-dom";
 import "animate.css";
 import {
     FaArrowLeft,
-    FaArrowRight,
     FaCalendarDays,
-    FaEye,
-    FaGlobe,
     FaLink,
     FaNewspaper,
     FaPeopleGroup,
@@ -21,7 +20,42 @@ import type { Noticia } from "../../models/Noticia/Noticia";
 import { NoticiaService } from "../../services/alumni/NoticiaService";
 import { AuthService } from "../../services/alumni/AuthService";
 
-const placeholderImg = "/placeholder-comunidad.png";
+function NewsCover({ noticia }: { noticia: Noticia }) {
+    const frame = useRef<HTMLElement>(null);
+    useLayoutEffect(() => {
+        const cover = frame.current;
+        if (!cover) return;
+        const navigation = document.querySelector(".nur-navbar");
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        let request = 0;
+        const update = () => {
+            request = 0;
+            const navHeight = navigation?.getBoundingClientRect().height ?? 0;
+            cover.style.setProperty("--news-nav-height", navHeight + "px");
+            const { bottom, height } = cover.getBoundingClientRect();
+            const scale = Math.max(0, Math.min(1, (bottom - navHeight) / height));
+            cover.style.setProperty("--photo-scale", String(reduceMotion.matches ? 1 : scale));
+        };
+        const schedule = () => { if (!request) request = requestAnimationFrame(update); };
+        const observer = new ResizeObserver(schedule);
+        observer.observe(cover);
+        if (navigation) observer.observe(navigation);
+        window.addEventListener("scroll", schedule, { passive: true });
+        reduceMotion.addEventListener("change", schedule);
+        update();
+        return () => {
+            observer.disconnect();
+            cancelAnimationFrame(request);
+            window.removeEventListener("scroll", schedule);
+            reduceMotion.removeEventListener("change", schedule);
+        };
+    }, []);
+    return (
+        <figure ref={frame} className="noticia-detalle-cover">
+            <CoverImage category="noticias" src={noticia.imagen} alt={noticia.titulo || "Portada de la noticia"} />
+        </figure>
+    );
+}
 
 const formatFecha = (value?: string | null): string => {
     if (!value) return "Sin fecha";
@@ -54,35 +88,16 @@ const sanitizeUrl = (value?: string | null): string | null => {
     return `https://${raw}`;
 };
 
-const getErrorMessage = (err: unknown): string => {
-    if (
-        typeof err === "object" &&
-        err !== null &&
-        "response" in err &&
-        typeof (err as { response?: unknown }).response === "object" &&
-        (err as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (err as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") return data;
-
-        try {
-            return JSON.stringify(data, null, 2);
-        } catch {
-            return "Ocurrió un error inesperado al procesar la respuesta.";
-        }
-    }
-
-    if (err instanceof Error) return err.message;
-
-    return "Ocurrió un error inesperado.";
-};
 
 const NoticiasDetallePage = () => {
     const navigate = useNavigate();
     const params = useParams();
 
     const id = Number(params.id);
+    const navigationType = useNavigationType();
+    useLayoutEffect(() => {
+        if (navigationType !== "POP") window.scrollTo({ top: 0, behavior: "instant" });
+    }, [id, navigationType]);
 
     const [noticia, setNoticia] = useState<Noticia | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -146,7 +161,7 @@ const NoticiasDetallePage = () => {
     const contentParagraphs = useMemo(() => {
         const raw = (noticia?.contenido || "").trim();
         if (!raw) {
-            return ["No se registró contenido adicional para esta publicación."];
+            return [];
         }
 
         return raw
@@ -174,9 +189,6 @@ const NoticiasDetallePage = () => {
         return vigente ? "Vigente" : "Fuera de ventana";
     }, [
         noticia,
-        noticia?.publicado,
-        noticia?.fecha_inicio_publicacion,
-        noticia?.fecha_fin_publicacion,
     ]);
 
     const handleBack = () => {
@@ -245,363 +257,71 @@ const NoticiasDetallePage = () => {
         );
     }
 
-    return (
-        <div className="noticia-detalle-page animate__animated animate__fadeIn">
-            <section className="noticia-detalle-hero">
-                <div className="container">
-                    <div className="noticia-detalle-topbar">
-                        <button
-                            type="button"
-                            className="nur-btn nur-btn--ghost"
-                            onClick={handleBack}
-                        >
-                            <FaArrowLeft />
-                            <span>Volver</span>
-                        </button>
+    const editorialFields = [
+        ["ID", noticia.id], ["Tipo", noticia.tipo_display || noticia.tipo], ["Destino", noticia.destino_display || noticia.destino],
+        ["Publicado", noticia.publicado ? "Sí" : "No"], ["Vigencia", estadoVigencia], ["Destacada", noticia.destacado ? "Sí" : "No"],
+        ["Orden", noticia.orden], ["Publicación", publicationDateLabel], ["Actualización", formatFecha(noticia.fecha_actualizacion)],
+        ["Inicio de publicación", formatFecha(noticia.fecha_inicio_publicacion)], ["Fin de publicación", formatFecha(noticia.fecha_fin_publicacion)],
+        ["Creado por", noticia.creado_por_id], ["Actualizado por", noticia.actualizado_por_id],
+    ];
 
-                        {isAdmin && noticia.id && (
-                            <button
-                                type="button"
-                                className="nur-btn nur-btn--outline"
-                                onClick={() =>
-                                    navigate(Routes.ADMIN.NOTICIAS.EDIT_PARAM(noticia.id!))
-                                }
-                            >
-                                <FaEdit />
-                                <span>Editar noticia</span>
-                            </button>
+    return (
+        <main className="noticia-detalle-page">
+            <div className="container noticia-detalle-reader">
+                <nav className="noticia-detalle-topbar" aria-label="Navegación de la noticia">
+                    <button type="button" className="nur-btn nur-btn--ghost" onClick={handleBack}>
+                        <FaArrowLeft aria-hidden="true" /> Volver
+                    </button>
+                    {isAdmin && noticia.id && (
+                        <button type="button" className="nur-btn nur-btn--outline"
+                            onClick={() => navigate(Routes.ADMIN.NOTICIAS.EDIT_PARAM(noticia.id!))}>
+                            <FaEdit aria-hidden="true" /> Editar noticia
+                        </button>
+                    )}
+                </nav>
+                <article className="noticia-detalle-article">
+                    <NewsCover noticia={noticia} />
+                    <div className="noticia-detalle-copy">
+                        <header>
+                            <div className="noticia-detalle-kicker">
+                                <span className="noticia-detalle-chip"><FaNewspaper aria-hidden="true" />Noticia</span>
+                                {noticia.destacado && <span className="noticia-detalle-chip"><FaStar aria-hidden="true" />Destacada</span>}
+                            </div>
+                            <h1 className="noticia-detalle-title">{noticia.titulo || "Noticia institucional"}</h1>
+                            <div className="noticia-detalle-meta">
+                                <span><FaCalendarDays aria-hidden="true" />{publicationDateLabel}</span>
+                                {noticia.comunidad_nombre && <span><FaPeopleGroup aria-hidden="true" />{noticia.comunidad_nombre}</span>}
+                            </div>
+                            {noticia.resumen?.trim() && <p className="noticia-detalle-summary">{noticia.resumen}</p>}
+                        </header>
+                        <div className="noticia-detalle-body">
+                            {contentParagraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+                        </div>
+                        {(hasExternalButton || hasEventButton || noticia.comunidad) && (
+                            <div className="noticia-detalle-actions">
+                                {hasExternalButton && <button type="button" className="nur-btn nur-btn--primary" onClick={handleOpenExternal}>
+                                    <FaLink aria-hidden="true" />{noticia.boton_texto?.trim() || "Abrir enlace"}
+                                </button>}
+                                {hasEventButton && <button type="button" className="nur-btn nur-btn--outline" onClick={handleGoEvento}>
+                                    <FaCalendarDays aria-hidden="true" />{noticia.evento_titulo?.trim() || "Ver evento"}
+                                </button>}
+                                {noticia.comunidad && <button type="button" className="nur-btn nur-btn--ghost" onClick={handleGoHub}>
+                                    <FaPeopleGroup aria-hidden="true" />Ir a la comunidad
+                                </button>}
+                            </div>
                         )}
                     </div>
-
-                    <div className="noticia-detalle-heroCard">
-                        <div className="noticia-detalle-heroCard__media">
-                            <img
-                                src={noticia.imagen || placeholderImg}
-                                alt={noticia.titulo || "Noticia"}
-                                className="noticia-detalle-heroCard__image"
-                            />
-
-                            <div className="noticia-detalle-heroCard__badges">
-                                <span className="noticia-detalle-chip">
-                                    <FaNewspaper />
-                                    <span>{noticia.tipo_display || "Noticia"}</span>
-                                </span>
-
-                                {noticia.destacado && (
-                                    <span className="noticia-detalle-chip noticia-detalle-chip--accent">
-                                        <FaStar />
-                                        <span>Destacada</span>
-                                    </span>
-                                )}
-
-                                {isAdmin && (
-                                    <span className="noticia-detalle-chip noticia-detalle-chip--muted">
-                                        <FaGlobe />
-                                        <span>
-                                            {noticia.destino_display ||
-                                                noticia.destino ||
-                                                "Sin destino"}
-                                        </span>
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="noticia-detalle-heroCard__body">
-                            <h1 className="noticia-detalle-title">
-                                {noticia.titulo || "Noticia institucional"}
-                            </h1>
-
-                            {noticia.resumen?.trim() && (
-                                <p className="noticia-detalle-summary">{noticia.resumen}</p>
-                            )}
-
-                            <div className="noticia-detalle-meta">
-                                <span>
-                                    <FaCalendarDays />
-                                    Publicación: {publicationDateLabel}
-                                </span>
-
-                                {noticia.comunidad_nombre && (
-                                    <span>
-                                        <FaPeopleGroup />
-                                        {noticia.comunidad_nombre}
-                                    </span>
-                                )}
-
-                                {noticia.evento_titulo && (
-                                    <span>
-                                        <FaCalendarDays />
-                                        {noticia.evento_titulo}
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className="noticia-detalle-actions">
-                                {hasExternalButton && (
-                                    <button
-                                        type="button"
-                                        className="nur-btn nur-btn--primary"
-                                        onClick={handleOpenExternal}
-                                    >
-                                        <FaLink />
-                                        <span>
-                                            {noticia.boton_texto?.trim() || "Ir al enlace"}
-                                        </span>
-                                    </button>
-                                )}
-
-                                {hasEventButton && (
-                                    <button
-                                        type="button"
-                                        className="nur-btn nur-btn--outline"
-                                        onClick={handleGoEvento}
-                                    >
-                                        <FaCalendarDays />
-                                        <span>
-                                            {noticia.evento_titulo?.trim() || "Ver evento"}
-                                        </span>
-                                    </button>
-                                )}
-
-                                {noticia.comunidad && (
-                                    <button
-                                        type="button"
-                                        className="nur-btn nur-btn--ghost"
-                                        onClick={handleGoHub}
-                                    >
-                                        <FaPeopleGroup />
-                                        <span>Ir a la comunidad</span>
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <section className="noticia-detalle-content">
-                <div className="container">
-                    <div className="noticia-detalle-layout">
-                        <article className="noticia-detalle-main">
-                            <div className="noticia-detalle-section">
-                                <div className="noticia-detalle-section__header">
-                                    <h2>
-                                        <FaEye />
-                                        Descripcion/Contenido
-                                    </h2>
-                                    <p>
-                                        Contenido íntegro de la publicación 
-                                    </p>
-                                </div>
-
-                                <div className="noticia-detalle-body">
-                                    {contentParagraphs.map((paragraph, index) => (
-                                        <p key={`${index}-${paragraph.slice(0, 20)}`}>
-                                            {paragraph}
-                                        </p>
-                                    ))}
-                                </div>
-                            </div>
-                        </article>
-
-                        <aside className="noticia-detalle-side">
-                            {(noticia.comunidad_nombre ||
-                                noticia.evento_titulo ||
-                                noticia.boton_texto?.trim()) && (
-                                <div className="noticia-detalle-sideCard">
-                                    <div className="noticia-detalle-sideCard__header">
-                                        <h3>Contexto relacionado</h3>
-                                        <p>Información útil para continuar la navegación.</p>
-                                    </div>
-
-                                    <div className="noticia-detalle-summaryGrid">
-                                        {noticia.comunidad_nombre && (
-                                            <div className="noticia-detalle-summaryItem">
-                                                <span>Comunidad</span>
-                                                <strong>{noticia.comunidad_nombre}</strong>
-                                            </div>
-                                        )}
-
-                                        {noticia.evento_titulo && (
-                                            <div className="noticia-detalle-summaryItem">
-                                                <span>Evento</span>
-                                                <strong>{noticia.evento_titulo}</strong>
-                                            </div>
-                                        )}
-
-                                        {hasExternalButton && (
-                                            <div className="noticia-detalle-summaryItem">
-                                                <span>Acción</span>
-                                                <strong>
-                                                    {noticia.boton_texto?.trim() || "Abrir enlace"}
-                                                </strong>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="noticia-detalle-sideCard">
-                                <div className="noticia-detalle-sideCard__header">
-                                    <h3>Acciones</h3>
-                                    <p>Accesos disponibles según el contexto de la noticia.</p>
-                                </div>
-
-                                <div className="noticia-detalle-sideActions">
-                                    <button
-                                        type="button"
-                                        className="nur-btn nur-btn--ghost"
-                                        onClick={handleBack}
-                                    >
-                                        <FaArrowLeft />
-                                        <span>Volver</span>
-                                    </button>
-
-                                    {noticia.comunidad && (
-                                        <button
-                                            type="button"
-                                            className="nur-btn nur-btn--outline"
-                                            onClick={handleGoHub}
-                                        >
-                                            <FaPeopleGroup />
-                                            <span>Ver comunidad</span>
-                                        </button>
-                                    )}
-
-                                    {hasEventButton && (
-                                        <button
-                                            type="button"
-                                            className="nur-btn nur-btn--outline"
-                                            onClick={handleGoEvento}
-                                        >
-                                            <FaCalendarDays />
-                                            <span>Ir al evento</span>
-                                        </button>
-                                    )}
-
-                                    {hasExternalButton && (
-                                        <button
-                                            type="button"
-                                            className="nur-btn nur-btn--primary"
-                                            onClick={handleOpenExternal}
-                                        >
-                                            <FaArrowRight />
-                                            <span>
-                                                {noticia.boton_texto?.trim() || "Abrir enlace"}
-                                            </span>
-                                        </button>
-                                    )}
-
-                                    {isAdmin && noticia.id && (
-                                        <button
-                                            type="button"
-                                            className="nur-btn nur-btn--outline"
-                                            onClick={() =>
-                                                navigate(Routes.ADMIN.NOTICIAS.EDIT_PARAM(noticia.id!))
-                                            }
-                                        >
-                                            <FaEdit />
-                                            <span>Editar</span>
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        </aside>
-                    </div>
-                     {isAdmin && (
-                                <div className="noticia-detalle-sideCard ">
-                                    <div className="noticia-detalle-sideCard__header">
-                                        <h3>Panel administrativo</h3>
-                                        <p>Estado, metadatos y trazabilidad de la publicación.</p>
-                                    </div>
-
-                                    <div className="noticia-detalle-summaryGrid">
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>ID</span>
-                                            <strong>{noticia.id ?? "—"}</strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Tipo</span>
-                                            <strong>
-                                                {noticia.tipo_display || noticia.tipo || "No definido"}
-                                            </strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Destino</span>
-                                            <strong>
-                                                {noticia.destino_display ||
-                                                    noticia.destino ||
-                                                    "No definido"}
-                                            </strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Publicado</span>
-                                            <strong>{noticia.publicado ? "Sí" : "No"}</strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Estado visual</span>
-                                            <strong>{estadoVigencia}</strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Destacada</span>
-                                            <strong>{noticia.destacado ? "Sí" : "No"}</strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Orden</span>
-                                            <strong>{noticia.orden ?? 0}</strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Publicación</span>
-                                            <strong>{formatFecha(noticia.fecha_publicacion)}</strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Actualización</span>
-                                            <strong>
-                                                {formatFecha(noticia.fecha_actualizacion)}
-                                            </strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Inicio visible</span>
-                                            <strong>
-                                                {formatFecha(noticia.fecha_inicio_publicacion)}
-                                            </strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Fin visible</span>
-                                            <strong>
-                                                {formatFecha(noticia.fecha_fin_publicacion)}
-                                            </strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Creado por</span>
-                                            <strong>{noticia.creado_por_id ?? "No registrado"}</strong>
-                                        </div>
-
-                                        <div className="noticia-detalle-summaryItem">
-                                            <span>Actualizado por</span>
-                                            <strong>
-                                                {noticia.actualizado_por_id ?? "No registrado"}
-                                            </strong>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-                </div>
-                
-            </section>
-        </div>
+                </article>
+                {isAdmin && (
+                    <details className="noticia-detalle-editorial">
+                        <summary>Panel administrativo</summary>
+                        <dl>{editorialFields.map(([label, value]) => (
+                            <div key={label}><dt>{label}</dt><dd>{value ?? "Sin registrar"}</dd></div>
+                        ))}</dl>
+                    </details>
+                )}
+            </div>
+        </main>
     );
 };
 

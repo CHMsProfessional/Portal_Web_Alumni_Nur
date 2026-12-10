@@ -41,69 +41,13 @@ const HomePage = () => {
     useEffect(() => {
         let mounted = true;
 
-        const ordenarNoticias = (items: Noticia[]): Noticia[] => {
-            return [...items].sort((a, b) => {
-                if ((a.destacado ?? false) !== (b.destacado ?? false)) {
-                    return a.destacado ? -1 : 1;
-                }
-
-                const ordenA = a.orden ?? Number.MAX_SAFE_INTEGER;
-                const ordenB = b.orden ?? Number.MAX_SAFE_INTEGER;
-
-                if (ordenA !== ordenB) {
-                    return ordenA - ordenB;
-                }
-
-                const fechaA = a.fecha_publicacion
-                    ? new Date(a.fecha_publicacion).getTime()
-                    : a.fecha_actualizacion
-                        ? new Date(a.fecha_actualizacion).getTime()
-                        : 0;
-
-                const fechaB = b.fecha_publicacion
-                    ? new Date(b.fecha_publicacion).getTime()
-                    : b.fecha_actualizacion
-                        ? new Date(b.fecha_actualizacion).getTime()
-                        : 0;
-
-                return fechaB - fechaA;
-            });
-        };
-
         const cargarNoticiasHome = async (): Promise<void> => {
             setLoadingNoticias(true);
             setErrorNoticias("");
 
             try {
-                // Ajusta esta llamada si tu service ya tiene listHome() o filtros directos
-                const response = await NoticiaService.list();
-
-                const noticias = Array.isArray(response) ? response : [];
-
-                const filtradas = noticias.filter((item: Noticia) => {
-                    const esHome = item.destino === "HOME";
-                    const publicada = item.publicado === true;
-
-                    const ahora = new Date().getTime();
-
-                    const inicio = item.fecha_inicio_publicacion
-                        ? new Date(item.fecha_inicio_publicacion).getTime()
-                        : null;
-
-                    const fin = item.fecha_fin_publicacion
-                        ? new Date(item.fecha_fin_publicacion).getTime()
-                        : null;
-
-                    const dentroDeVentana =
-                        (inicio === null || inicio <= ahora) &&
-                        (fin === null || fin >= ahora);
-
-                    return esHome && publicada && dentroDeVentana;
-                });
-
-                if (!mounted) return;
-
-                setNoticiasHome(ordenarNoticias(filtradas));
+                const noticias = await NoticiaService.listHome({ publicado: true, vigente: true });
+                if (mounted) setNoticiasHome(noticias);
             } catch (error) {
                 console.error("Error cargando noticias del HomePage:", error);
 
@@ -231,30 +175,12 @@ const HomePage = () => {
                             </div>
 
                             <h1 className="home-nur__heroTitle">
-                                Un espacio institucional para mantener vivo el vínculo con la Universidad NUR
+                                Comunidad de egresados NUR
                             </h1>
 
                             <p className="home-nur__heroText">
-                                La portada del portal integra noticias institucionales,
-                                acceso a comunidades, eventos, cursos, documentos y
-                                servicios dentro de una experiencia más clara, moderna
-                                y alineada con el ecosistema Alumni.
+                                Encuentra noticias, cursos y eventos de la Universidad NUR y conecta con tu comunidad.
                             </p>
-
-                            <ul className="home-nur__heroBullets">
-                                <li>
-                                    <FaCircleCheck />
-                                    <span>Noticias visibles desde el inicio</span>
-                                </li>
-                                <li>
-                                    <FaCircleCheck />
-                                    <span>Acceso centralizado al entorno Alumni</span>
-                                </li>
-                                <li>
-                                    <FaCircleCheck />
-                                    <span>Experiencia más ordenada y contextual</span>
-                                </li>
-                            </ul>
 
                             <div className="home-nur__heroActions">
                                 {!isAuthenticated && (
@@ -295,44 +221,6 @@ const HomePage = () => {
                             </div>
                         </article>
 
-                        <article className="home-nur__heroPanel home-nur__heroPanel--right">
-                            <h2 className="home-nur__sideTitle">
-                                Una portada institucional enfocada en contenido útil
-                            </h2>
-
-                            <p className="home-nur__sideText">
-                                Las noticias del home dejan de vivir como módulo aislado
-                                y pasan a formar parte de la experiencia principal de
-                                inicio, con soporte para noticias normales, con botón,
-                                relacionadas a evento o mixtas.
-                            </p>
-
-                            <div className="home-nur__sideList">
-                                <article>
-                                    <FaPeopleGroup />
-                                    <div>
-                                        <strong>Noticias por contexto</strong>
-                                        <span>Home muestra noticias HOME; cada comunidad mostrará las suyas.</span>
-                                    </div>
-                                </article>
-
-                                <article>
-                                    <FaCalendarDays />
-                                    <div>
-                                        <strong>Eventos relacionados</strong>
-                                        <span>Las noticias pueden conducir a contenido institucional asociado.</span>
-                                    </div>
-                                </article>
-
-                                <article>
-                                    <FaRobot />
-                                    <div>
-                                        <strong>Base lista para crecer</strong>
-                                        <span>La UI ya queda preparada para reutilizar banners por home y por hub.</span>
-                                    </div>
-                                </article>
-                            </div>
-                        </article>
                     </div>
                 </div>
             </section>

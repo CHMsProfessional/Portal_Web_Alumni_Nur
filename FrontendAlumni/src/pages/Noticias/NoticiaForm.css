@@ -1,5 +1,5 @@
 .noticia-form-page {
-    min-height: 100vh;
+    min-height: calc(100svh - var(--header-height));
     background:
         radial-gradient(circle at top right, rgba(120, 119, 198, 0.08), transparent 28%),
         radial-gradient(circle at top left, rgba(255, 204, 51, 0.06), transparent 24%),
@@ -13,7 +13,7 @@
 }
 
 .noticia-form-hero {
-    padding: 2.5rem 0 1.25rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
 }
 
 .noticia-form-hero__content {
@@ -409,10 +409,6 @@
 }
 
 @media (max-width: 767px) {
-    .noticia-form-hero {
-        padding-top: 1.5rem;
-    }
-
     .noticia-form-card,
     .noticia-form-section,
     .noticia-form-sideCard,

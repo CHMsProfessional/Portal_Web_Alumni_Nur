@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import CoverImage from "../../components/CoverImage";
+import { getErrorMessage } from "../../utils/errors";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Button, Modal } from "react-bootstrap";
 import "animate.css";
 import "./CursosDetallePage.css";
@@ -7,8 +9,6 @@ import "./CursosDetallePage.css";
 import { CursoService } from "../../services/alumni/CursoService";
 import UserAlumniService from "../../services/alumni/UserAlumniService";
 import { Curso } from "../../models/Curso/Curso";
-import { resolveMediaSrc } from "../../utils/media";
-import { resolveEnvUrl } from "../../utils/runtimeUrls";
 
 import {
     FaArrowLeft,
@@ -26,8 +26,6 @@ import {
     FaUsers,
 } from "react-icons/fa";
 
-const placeholderImg = "/placeholder-comunidad.png";
-const CONTENT_MEDIA_URL = resolveEnvUrl(import.meta.env.VITE_CONTENT_MEDIA_URL || "");
 
 type CursoUsuarioDetalle = {
     id?: number;
@@ -88,43 +86,11 @@ const getUserDisplayName = (usuario?: CursoUsuarioDetalle | null): string => {
     return `Usuario #${usuario?.id ?? "N/D"}`;
 };
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object"
-    ) {
-        const response = (error as { response?: { data?: unknown } }).response;
-        const data = response?.data;
-
-        if (typeof data === "string") return data;
-
-        if (typeof data === "object" && data !== null) {
-            if ("error" in data && typeof (data as { error?: unknown }).error === "string") {
-                return (data as { error: string }).error;
-            }
-
-            if ("detail" in data && typeof (data as { detail?: unknown }).detail === "string") {
-                return (data as { detail: string }).detail;
-            }
-
-            if ("message" in data && typeof (data as { message?: unknown }).message === "string") {
-                return (data as { message: string }).message;
-            }
-        }
-    }
-
-    if (error instanceof Error) {
-        return error.message;
-    }
-
-    return "Ocurrió un error inesperado.";
-};
 
 const CursoDetallePage = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
 
     const [curso, setCurso] = useState<Curso | null>(null);
     const [participantes, setParticipantes] = useState<CursoUsuarioDetalle[]>([]);
@@ -164,7 +130,7 @@ const CursoDetallePage = () => {
         }
     };
 
-    const cargarCurso = async (): Promise<Curso | null> => {
+    const cargarCurso = useCallback(async (): Promise<Curso | null> => {
         if (!cursoId) {
             setError("El identificador del curso no es válido.");
             return null;
@@ -179,9 +145,9 @@ const CursoDetallePage = () => {
             setError("No se pudo cargar el detalle del curso.");
             return null;
         }
-    };
+    }, [cursoId]);
 
-    const cargarParticipantes = async (): Promise<void> => {
+    const cargarParticipantes = useCallback(async (): Promise<void> => {
         if (!cursoId || !isAdmin) {
             setParticipantes([]);
             return;
@@ -200,7 +166,7 @@ const CursoDetallePage = () => {
         } finally {
             setLoadingParticipantes(false);
         }
-    };
+    }, [cursoId, isAdmin]);
 
     useEffect(() => {
         void cargarPerfil();
@@ -221,7 +187,7 @@ const CursoDetallePage = () => {
         };
 
         void init();
-    }, [cursoId, currentUserId]);
+    }, [cargarCurso, currentUserId]);
 
     useEffect(() => {
         if (curso && currentUserId) {
@@ -233,12 +199,20 @@ const CursoDetallePage = () => {
 
     useEffect(() => {
         void cargarParticipantes();
-    }, [cursoId, isAdmin, curso?.inscritos?.length]);
+    }, [cargarParticipantes, curso?.inscritos?.length]);
 
     const estadoClase = normalizarEstadoClase(obtenerEstado(curso));
     const cantidadInscritos = curso?.inscritos?.length ?? 0;
-    const puedeInscribirse = Boolean(currentUserId) && !inscrito && !processing;
+    const puedeInscribirse = Boolean(currentUserId && curso?.inscripcion_abierta) && !inscrito && !processing;
     const puedeDesinscribirse = Boolean(currentUserId) && inscrito && !processing;
+
+    useEffect(() => {
+        if (!curso?.id || curso.id !== cursoId || !currentUserId || location.state?.revisarInscripcion !== curso.id) return;
+        if (curso.inscripcion_abierta && !CursoService.isUserInscrito(curso, currentUserId)) {
+            setShowModalInscribir(true);
+        }
+        navigate(location.pathname, { replace: true, state: null });
+    }, [curso, cursoId, currentUserId, location.pathname, location.state, navigate]);
 
     const handleInscribirse = async (): Promise<void> => {
         if (!cursoId) {
@@ -425,8 +399,8 @@ const CursoDetallePage = () => {
                             </div>
 
                             <div className="curso-detalle-hero__imageCard">
-                                <img
-                                    src={resolveMediaSrc(CONTENT_MEDIA_URL, curso.imagen_portada, placeholderImg)}
+                                <CoverImage category="cursos"
+                                    src={curso.imagen_portada}
                                     alt={curso.titulo || "Curso"}
                                     className="curso-detalle-hero__image"
                                 />

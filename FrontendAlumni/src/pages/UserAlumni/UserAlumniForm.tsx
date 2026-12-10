@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { getErrorMessage } from "../../utils/errors";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import "animate.css";
@@ -173,13 +174,7 @@ const UserAlumniForm = () => {
             } catch (err: any) {
                 console.error("Error cargando formulario de usuario:", err);
 
-                const backendError =
-                    err?.response?.data?.detail ||
-                    err?.response?.data?.message ||
-                    err?.response?.data?.error ||
-                    "No se pudo cargar la información del formulario.";
-
-                setError(backendError);
+                setError(getErrorMessage(err));
             } finally {
                 setLoading(false);
             }
@@ -270,16 +265,7 @@ const UserAlumniForm = () => {
         } catch (err: any) {
             console.error("Error guardando usuario:", err);
 
-            const responseData = err?.response?.data;
-
-            if (responseData && typeof responseData === "object") {
-                const flattened = flattenBackendErrors(responseData);
-                setError(flattened || "No se pudo guardar la información.");
-            } else {
-                setError(
-                    err?.message || "No se pudo guardar la información del usuario."
-                );
-            }
+            setError(getErrorMessage(err));
         } finally {
             setSaving(false);
         }
@@ -629,34 +615,6 @@ function mapUsuarioToForm(usuario: Usuario): FormState {
 function normalizeOptionalString(value: string): string | undefined {
     const normalized = value.trim();
     return normalized.length ? normalized : undefined;
-}
-
-function flattenBackendErrors(errorObject: Record<string, any>): string {
-    const messages: string[] = [];
-
-    Object.entries(errorObject).forEach(([field, value]) => {
-        if (Array.isArray(value)) {
-            messages.push(`${field}: ${value.join(", ")}`);
-            return;
-        }
-
-        if (typeof value === "string") {
-            messages.push(`${field}: ${value}`);
-            return;
-        }
-
-        if (value && typeof value === "object") {
-            Object.entries(value).forEach(([nestedField, nestedValue]) => {
-                if (Array.isArray(nestedValue)) {
-                    messages.push(`${field}.${nestedField}: ${nestedValue.join(", ")}`);
-                } else if (typeof nestedValue === "string") {
-                    messages.push(`${field}.${nestedField}: ${nestedValue}`);
-                }
-            });
-        }
-    });
-
-    return messages.join(" | ");
 }
 
 export default UserAlumniForm;

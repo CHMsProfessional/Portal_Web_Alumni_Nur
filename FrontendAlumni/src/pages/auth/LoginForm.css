@@ -1,6 +1,6 @@
 .nur-login-page {
   position: relative;
-  min-height: 100vh;
+  min-height: calc(100svh - var(--header-height));
   overflow: hidden;
   background:
     radial-gradient(circle at top left, rgba(159, 32, 45, 0.18), transparent 24%),
@@ -30,10 +30,10 @@
 .nur-login-page__container {
   position: relative;
   z-index: 1;
-  min-height: 100vh;
+  min-height: calc(100svh - var(--header-height));
   display: flex;
   align-items: center;
-  padding-top: calc(var(--header-height) + var(--space-6));
+  padding-top: var(--page-hero-top);
   padding-bottom: var(--space-8);
 }
 
@@ -50,7 +50,7 @@
 
 .nur-login-hero {
   height: 100%;
-  padding: clamp(2rem, 4vw, 3rem);
+  padding: clamp(1.25rem, 2.5vw, 2rem);
   color: #fff;
   display: flex;
   flex-direction: column;
@@ -185,6 +185,11 @@
   line-height: 1.7;
 }
 
+.nur-login-form .nur-label,
+.nur-login-card__footer p {
+  color: #e2e8f0;
+}
+
 .nur-login-form {
   display: flex;
   flex-direction: column;
@@ -224,6 +229,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: 0.25rem;
   transition: color 0.2s ease, opacity 0.2s ease;
 }
@@ -285,7 +292,7 @@
 
 @media (max-width: 991.98px) {
   .nur-login-page__container {
-    padding-top: calc(var(--header-height) + var(--space-5));
+    padding-top: var(--space-3);
   }
 
   .nur-login-hero {

@@ -3,6 +3,7 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from Content.api.avisos_publicacion import PublicacionSerializer, PublicacionViewMixin
 from Content.models import Curso
 from Content.auth import JWTAuthentication
 from Content.permissions.Allowed import Allowed
@@ -15,7 +16,8 @@ from Content.services import (
 )
 
 
-class CursoSerializer(serializers.ModelSerializer):
+class CursoSerializer(PublicacionSerializer):
+    inscripcion_abierta = serializers.BooleanField(read_only=True)
     modalidad_display = serializers.CharField(source="get_modalidad_display", read_only=True)
     estado_display = serializers.CharField(source="get_estado_display", read_only=True)
 
@@ -45,7 +47,7 @@ class CursoSerializer(serializers.ModelSerializer):
         return inscritos
 
 
-class CursoViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
+class CursoViewSet(PublicacionViewMixin, PermissionPolicyMixin, viewsets.ModelViewSet):
     queryset = Curso.objects.all().order_by("-fecha_creacion")
     serializer_class = CursoSerializer
     parser_classes = [MultiPartParser, FormParser, JSONParser]
@@ -108,6 +110,12 @@ class CursoViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
                 {"error": "Debe proporcionar un 'user_id' entero válido."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not getattr(request.user, "is_admin", False) and user_id != getattr(request.user, "alumni_id", None):
+            return Response({"detail": "Solo puedes gestionar tu propia membresía."}, status=status.HTTP_403_FORBIDDEN)
+
+
+        if not curso.inscripcion_abierta and user_id not in curso.inscritos:
+            return Response({"detail": "La inscripción a este curso está cerrada."}, status=400)
 
         faltantes = validate_user_ids([user_id], request=request)
         if faltantes:
@@ -145,6 +153,9 @@ class CursoViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
                 {"error": "Debe proporcionar un 'user_id' entero válido."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if not getattr(request.user, "is_admin", False) and user_id != getattr(request.user, "alumni_id", None):
+            return Response({"detail": "Solo puedes gestionar tu propia membresía."}, status=status.HTTP_403_FORBIDDEN)
+
 
         inscritos = curso.inscritos or []
         if user_id not in inscritos:

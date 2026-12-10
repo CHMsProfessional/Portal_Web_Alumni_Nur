@@ -1,12 +1,17 @@
+from Content.services.form_data import mutable_payload
 import json
 
 from django.core.cache import cache
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework import request, serializers, viewsets, status
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 
-from Content.models import Comunidad, ConversacionComunidad, Noticia
+from Content.models import Comunidad, ConversacionComunidad
+from Content.api.noticia_viewset import NoticiaSerializer
+from Content.api.conversacion_comunidad_viewset import ConversacionComunidadSerializer
 from Content.auth import JWTAuthentication
 from Content.permissions.Allowed import Allowed
 from Content.permissions.is_admin import isAdmin
@@ -107,6 +112,13 @@ class ComunidadSerializer(serializers.ModelSerializer):
             "fecha_actualizacion",
         ]
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        user = getattr(self.context.get("request"), "user", None)
+        if not getattr(user, "is_admin", False):
+            data.pop("usuarios", None)
+        return data
+
     def _get_request_user_id(self):
         request = self.context.get("request")
         user = getattr(request, "user", None)
@@ -124,16 +136,17 @@ class ComunidadSerializer(serializers.ModelSerializer):
         return len(obj.usuarios or [])
 
     def get_total_conversaciones(self, obj):
-        return obj.conversaciones.filter(activa=True).count()
+        return obj.conversaciones.visibles_para(self.context["request"].user).filter(activa=True).count()
 
     def get_total_conversaciones_abiertas(self, obj):
-        return obj.conversaciones.filter(
+        return obj.conversaciones.visibles_para(self.context["request"].user).filter(
             activa=True,
             estado=ConversacionComunidad.EstadoConversacion.ABIERTA
         ).count()
 
     def get_total_noticias_publicadas(self, obj):
-        return obj.noticias.filter(publicado=True).count()
+        user = getattr(self.context.get("request"), "user", None)
+        return obj.noticias.visibles_para(user).vigentes().count()
 
     def get_pertenece_usuario_actual(self, obj):
         user_id = self._get_request_user_id()
@@ -161,6 +174,7 @@ class ComunidadSerializer(serializers.ModelSerializer):
         return bool(getattr(user, "is_admin", False))
 
 
+@method_decorator(never_cache, name="dispatch")
 class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
     queryset = Comunidad.objects.all().order_by("-fecha_creacion")
     serializer_class = ComunidadSerializer
@@ -218,6 +232,8 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
             queryset = queryset.filter(carreras__contains=[int(carrera)])
 
         if usuario and usuario.isdigit():
+            if not getattr(self.request.user, "is_admin", False) and int(usuario) != getattr(self.request.user, "alumni_id", None):
+                return queryset.none()
             queryset = queryset.filter(usuarios__contains=[int(usuario)])
 
         return queryset.order_by("-fecha_creacion")
@@ -228,7 +244,7 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
         return context
 
     def _parse_payload(self, request, partial=False):
-        mutable_data = request.data.copy()
+        mutable_data = mutable_payload(request.data)
         carreras = []
         usuarios = []
 
@@ -305,6 +321,9 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
             user_id = int(user_id)
         except (TypeError, ValueError):
             return Response({"error": "El 'user_id' debe ser entero."}, status=status.HTTP_400_BAD_REQUEST)
+        if not getattr(request.user, "is_admin", False) and user_id != getattr(request.user, "alumni_id", None):
+            return Response({"detail": "Solo puedes gestionar tu propia membresía."}, status=status.HTTP_403_FORBIDDEN)
+
 
         faltantes = validate_user_ids([user_id], request=request)
         if faltantes:
@@ -343,6 +362,9 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
             user_id = int(user_id)
         except (TypeError, ValueError):
             return Response({"error": "El 'user_id' debe ser entero."}, status=status.HTTP_400_BAD_REQUEST)
+        if not getattr(request.user, "is_admin", False) and user_id != getattr(request.user, "alumni_id", None):
+            return Response({"detail": "Solo puedes gestionar tu propia membresía."}, status=status.HTTP_403_FORBIDDEN)
+
 
         usuarios = comunidad.usuarios or []
         if user_id not in usuarios:
@@ -362,25 +384,28 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["get"])
     def miembros_detalle(self, request, pk=None):
         comunidad = self.get_object()
+        es_admin = getattr(request.user, "is_admin", False)
+        if not es_admin and not comunidad.tiene_usuario(getattr(request.user, "alumni_id", None)):
+            return Response({"detail": "Solo los miembros pueden consultar el directorio."}, status=status.HTTP_403_FORBIDDEN)
         ids = comunidad.usuarios or []
-
         if not ids:
-            return Response({"usuarios": []}, status=status.HTTP_200_OK)
+            return Response({"usuarios": []})
 
         cache_key = cache_key_comunidad_miembros(comunidad.id)
-        cached_data = cache.get(cache_key)
-        if cached_data is not None:
-            return Response({"usuarios": cached_data}, status=status.HTTP_200_OK)
-
-        usuarios = get_users_batch(ids, request=request)
+        usuarios = None if es_admin else cache.get(cache_key)
         if usuarios is None:
-            return Response(
-                {"error": "No se pudo obtener miembros desde Access."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
-
-        cache.set(cache_key, usuarios, timeout=60)
-        return Response({"usuarios": usuarios}, status=status.HTTP_200_OK)
+            usuarios = get_users_batch(ids, request=request)
+            if usuarios is None:
+                return Response({"error": "No se pudo obtener miembros desde Access."}, status=status.HTTP_502_BAD_GATEWAY)
+            if not es_admin:
+                usuarios = [{
+                    "id": perfil["id"],
+                    "user": {key: perfil["user"].get(key) for key in ("id", "username", "first_name", "last_name")},
+                    "carrera_nombre": perfil.get("carrera_nombre"),
+                } for perfil in usuarios]
+                cache.set(cache_key, usuarios, timeout=60)
+        perfiles_actuales = set(ids)
+        return Response({"usuarios": [perfil for perfil in usuarios if perfil["id"] in perfiles_actuales]})
 
     @action(detail=True, methods=["get"])
     def carreras_detalle(self, request, pk=None):
@@ -407,6 +432,9 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
         except (TypeError, ValueError):
             return Response({"detail": "El 'user_id' debe ser entero."}, status=status.HTTP_400_BAD_REQUEST)
 
+        if not getattr(request.user, "is_admin", False) and user_id != getattr(request.user, "alumni_id", None):
+            return Response({"detail": "Solo puedes consultar tus comunidades."}, status=status.HTTP_403_FORBIDDEN)
+
         comunidades = Comunidad.objects.filter(
             usuarios__contains=[user_id],
             activo=True
@@ -419,7 +447,7 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
     def conversaciones(self, request, pk=None):
         comunidad = self.get_object()
 
-        queryset = comunidad.conversaciones.filter(activa=True)
+        queryset = comunidad.conversaciones.select_related("comunidad").visibles_para(request.user).filter(activa=True)
 
         estado = request.query_params.get("estado")
         if estado in [
@@ -428,97 +456,17 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
         ]:
             queryset = queryset.filter(estado=estado)
 
-        data = []
-        user_id = getattr(request.user, "id", None)
-
-        for conversacion in queryset.order_by("-ultimo_mensaje_at", "-fecha_creacion"):
-            es_creador = user_id is not None and int(user_id) == conversacion.creador_id
-            es_admin = bool(getattr(request.user, "is_admin", False)) or bool(
-                isinstance(getattr(request, "auth", None), dict) and request.auth.get("is_admin", False)
-            )
-
-            data.append({
-                "id": conversacion.id,
-                "comunidad": conversacion.comunidad_id,
-                "titulo": conversacion.titulo,
-                "slug": conversacion.slug,
-                "descripcion": conversacion.descripcion,
-                "imagen": conversacion.imagen.url if conversacion.imagen else None,
-                "creador_id": conversacion.creador_id,
-                "estado": conversacion.estado,
-                "activa": conversacion.activa,
-                "fecha_creacion": conversacion.fecha_creacion,
-                "fecha_actualizacion": conversacion.fecha_actualizacion,
-                "fecha_cierre": conversacion.fecha_cierre,
-                "cerrado_por_id": conversacion.cerrado_por_id,
-                "ultimo_mensaje_at": conversacion.ultimo_mensaje_at,
-                "total_mensajes": conversacion.mensajes.filter(
-                    estado="ACTIVO"
-                ).count(),
-                "puede_escribir": comunidad.tiene_usuario(user_id) and conversacion.esta_abierta() if user_id else False,
-                "puede_cerrar": es_creador or es_admin,
-                "puede_reabrir": es_creador or es_admin,
-            })
-
+        data = ConversacionComunidadSerializer(queryset.order_by("-ultimo_mensaje_at", "-fecha_creacion"),
+                                               many=True, context=self.get_serializer_context()).data
         return Response({"conversaciones": data}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["get"])
     def noticias(self, request, pk=None):
         comunidad = self.get_object()
 
-        queryset = comunidad.noticias.all()
-
-        publicado = request.query_params.get("publicado")
-        destacado = request.query_params.get("destacado")
-        vigente = request.query_params.get("vigente")
-
-        if publicado is not None:
-            publicado_bool = publicado.lower() in ["true", "1", "yes", "y"]
-            queryset = queryset.filter(publicado=publicado_bool)
-
-        if destacado is not None:
-            destacado_bool = destacado.lower() in ["true", "1", "yes", "y"]
-            queryset = queryset.filter(destacado=destacado_bool)
-
-        if vigente is not None and vigente.lower() in ["true", "1", "yes", "y"]:
-            from django.db.models import Q
-            from django.utils import timezone
-
-            ahora = timezone.now()
-            queryset = queryset.filter(publicado=True).filter(
-                Q(fecha_inicio_publicacion__isnull=True, fecha_fin_publicacion__isnull=True) |
-                Q(fecha_inicio_publicacion__lte=ahora, fecha_fin_publicacion__isnull=True) |
-                Q(fecha_inicio_publicacion__isnull=True, fecha_fin_publicacion__gte=ahora) |
-                Q(fecha_inicio_publicacion__lte=ahora, fecha_fin_publicacion__gte=ahora)
-            )
-
-        data = []
-        for noticia in queryset.order_by("-destacado", "orden", "-fecha_publicacion"):
-            data.append({
-                "id": noticia.id,
-                "titulo": noticia.titulo,
-                "resumen": noticia.resumen,
-                "contenido": noticia.contenido,
-                "imagen": noticia.imagen.url if noticia.imagen else None,
-                "tipo": noticia.tipo,
-                "tipo_display": noticia.get_tipo_display(),
-                "destino": noticia.destino,
-                "destino_display": noticia.get_destino_display(),
-                "comunidad": noticia.comunidad_id,
-                "comunidad_nombre": comunidad.nombre,
-                "evento": noticia.evento_id,
-                "evento_titulo": noticia.evento.titulo if noticia.evento else None,
-                "boton_texto": noticia.boton_texto,
-                "boton_url": noticia.boton_url,
-                "publicado": noticia.publicado,
-                "destacado": noticia.destacado,
-                "orden": noticia.orden,
-                "fecha_publicacion": noticia.fecha_publicacion,
-                "fecha_actualizacion": noticia.fecha_actualizacion,
-                "fecha_inicio_publicacion": noticia.fecha_inicio_publicacion,
-                "fecha_fin_publicacion": noticia.fecha_fin_publicacion,
-            })
-
+        queryset = (comunidad.noticias.select_related("comunidad", "evento")
+                    .visibles_para(request.user).filtradas(request.query_params))
+        data = NoticiaSerializer(queryset, many=True, context=self.get_serializer_context()).data
         return Response({"noticias": data}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["get"])
@@ -527,72 +475,16 @@ class ComunidadViewSet(PermissionPolicyMixin, viewsets.ModelViewSet):
         comunidad = self.get_object()
         comunidad_data = self.get_serializer(comunidad).data
 
-        conversaciones_qs = comunidad.conversaciones.filter(activa=True).order_by(
+        conversaciones_qs = comunidad.conversaciones.select_related("comunidad").visibles_para(request.user).filter(activa=True).order_by(
             "-ultimo_mensaje_at",
             "-fecha_creacion"
         )[:10]
 
-        noticias_qs = comunidad.noticias.filter(publicado=True).order_by(
-            "-destacado",
-            "orden",
-            "-fecha_publicacion"
-        )[:10]
+        noticias_qs = (comunidad.noticias.select_related("comunidad", "evento")
+                       .visibles_para(request.user).vigentes()[:10])
 
-        user_id = getattr(request.user, "id", None)
-        es_admin = bool(getattr(request.user, "is_admin", False)) or bool(
-            isinstance(getattr(request, "auth", None), dict) and request.auth.get("is_admin", False)
-        )
-
-        conversaciones = []
-        for conversacion in conversaciones_qs:
-            es_creador = user_id is not None and int(user_id) == conversacion.creador_id
-            conversaciones.append({
-                "id": conversacion.id,
-                "comunidad": conversacion.comunidad_id,
-                "titulo": conversacion.titulo,
-                "slug": conversacion.slug,
-                "descripcion": conversacion.descripcion,
-                "imagen": conversacion.imagen.url if conversacion.imagen else None,
-                "creador_id": conversacion.creador_id,
-                "estado": conversacion.estado,
-                "activa": conversacion.activa,
-                "fecha_creacion": conversacion.fecha_creacion,
-                "fecha_actualizacion": conversacion.fecha_actualizacion,
-                "fecha_cierre": conversacion.fecha_cierre,
-                "cerrado_por_id": conversacion.cerrado_por_id,
-                "ultimo_mensaje_at": conversacion.ultimo_mensaje_at,
-                "total_mensajes": conversacion.mensajes.filter(estado="ACTIVO").count(),
-                "puede_escribir": comunidad.tiene_usuario(user_id) and conversacion.esta_abierta() if user_id else False,
-                "puede_cerrar": es_creador or es_admin,
-                "puede_reabrir": es_creador or es_admin,
-            })
-
-        noticias = []
-        for noticia in noticias_qs:
-            noticias.append({
-                "id": noticia.id,
-                "titulo": noticia.titulo,
-                "resumen": noticia.resumen,
-                "contenido": noticia.contenido,
-                "imagen": noticia.imagen.url if noticia.imagen else None,
-                "tipo": noticia.tipo,
-                "tipo_display": noticia.get_tipo_display(),
-                "destino": noticia.destino,
-                "destino_display": noticia.get_destino_display(),
-                "comunidad": noticia.comunidad_id,
-                "comunidad_nombre": comunidad.nombre,
-                "evento": noticia.evento_id,
-                "evento_titulo": noticia.evento.titulo if noticia.evento else None,
-                "boton_texto": noticia.boton_texto,
-                "boton_url": noticia.boton_url,
-                "publicado": noticia.publicado,
-                "destacado": noticia.destacado,
-                "orden": noticia.orden,
-                "fecha_publicacion": noticia.fecha_publicacion,
-                "fecha_actualizacion": noticia.fecha_actualizacion,
-                "fecha_inicio_publicacion": noticia.fecha_inicio_publicacion,
-                "fecha_fin_publicacion": noticia.fecha_fin_publicacion,
-            })
+        conversaciones = ConversacionComunidadSerializer(conversaciones_qs, many=True, context=self.get_serializer_context()).data
+        noticias = NoticiaSerializer(noticias_qs, many=True, context=self.get_serializer_context()).data
 
         return Response(
             {

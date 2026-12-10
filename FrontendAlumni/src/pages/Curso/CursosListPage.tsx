@@ -1,3 +1,5 @@
+import { ResultadoAviso } from "../../components/AvisoCarreras";
+import CoverImage from "../../components/CoverImage";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -7,8 +9,6 @@ import "./CursosListPage.css";
 import { CursoService } from "../../services/alumni/CursoService";
 import { Curso } from "../../models/Curso/Curso";
 import { Routes } from "../../routes/CONSTANTS";
-import { resolveMediaSrc } from "../../utils/media";
-import { resolveEnvUrl } from "../../utils/runtimeUrls";
 
 import {
     FaBook,
@@ -24,8 +24,6 @@ import {
     FaUserGraduate,
 } from "react-icons/fa";
 
-const placeholderImg = "/placeholder-comunidad.png";
-const CONTENT_MEDIA_URL = resolveEnvUrl(import.meta.env.VITE_CONTENT_MEDIA_URL || "");
 
 const getEstadoTexto = (curso: Curso): string => {
     return curso.estado_display || curso.estado || "Sin estado";
@@ -240,6 +238,7 @@ const CursosListPage = () => {
 
     return (
         <div className="cursos-list-page animate__animated animate__fadeIn">
+            <ResultadoAviso />
             <section className="cursos-list-hero">
                 <div className="container">
                     <div className="cursos-list-hero__content">
@@ -401,8 +400,8 @@ const CursosListPage = () => {
                                         className="curso-list-card animate__animated animate__fadeInUp"
                                     >
                                         <div className="curso-list-card__media">
-                                            <img
-                                                src={resolveMediaSrc(CONTENT_MEDIA_URL, curso.imagen_portada, placeholderImg)}
+                                            <CoverImage category="cursos"
+                                                src={curso.imagen_portada}
                                                 alt={curso.titulo || "Curso"}
                                                 className="curso-list-card__image"
                                             />

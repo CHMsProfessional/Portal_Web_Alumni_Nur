@@ -1,12 +1,11 @@
+import CoverImage from "../CoverImage";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     FaArrowRight,
     FaCalendarDays,
     FaCircleInfo,
-    FaGlobe,
     FaLink,
-    FaNewspaper,
     FaPeopleGroup,
     FaStar,
 } from "react-icons/fa6";
@@ -66,12 +65,6 @@ const NoticiaBannerCard = ({
         if (item.tipo_display?.trim()) return item.tipo_display.trim();
         if (item.tipo?.trim()) return item.tipo.trim();
         return "Noticia";
-    };
-
-    const getDestinoLabel = (item: Noticia): string => {
-        if (item.destino_display?.trim()) return item.destino_display.trim();
-        if (item.destino?.trim()) return item.destino.trim();
-        return "";
     };
 
     const sanitizeUrl = (url?: string | null): string | null => {
@@ -134,17 +127,11 @@ const NoticiaBannerCard = ({
     return (
         <article className={rootClassName}>
             <div className="noticia-banner-card__media">
-                {noticia.imagen ? (
-                    <img
-                        src={noticia.imagen}
-                        alt={noticia.titulo || "Noticia institucional"}
-                        className="noticia-banner-card__image"
-                    />
-                ) : (
-                    <div className="noticia-banner-card__placeholder">
-                        <FaNewspaper />
-                    </div>
-                )}
+                <CoverImage category="noticias"
+                    src={noticia.imagen}
+                    alt={noticia.titulo || "Noticia institucional"}
+                    className="noticia-banner-card__image"
+                />
             </div>
 
             <div className="noticia-banner-card__body">
@@ -154,12 +141,6 @@ const NoticiaBannerCard = ({
                         <span>{getTipoLabel(noticia)}</span>
                     </span>
 
-                    {!!getDestinoLabel(noticia) && (
-                        <span className="noticia-banner-card__chip noticia-banner-card__chip--muted">
-                            <FaGlobe />
-                            <span>{getDestinoLabel(noticia)}</span>
-                        </span>
-                    )}
 
                     {noticia.destacado && (
                         <span className="noticia-banner-card__chip noticia-banner-card__chip--accent">

@@ -31,7 +31,7 @@
 .comunidad-conversaciones-hero {
     position: relative;
     overflow: hidden;
-    padding: 3rem 0 2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
     background:
         linear-gradient(
             135deg,
@@ -470,7 +470,7 @@
 }
 
 .comunidad-conversaciones-empty {
-    min-height: 380px;
+    min-height: clamp(10rem, 28svh, 16rem);
     padding: 2rem 1.35rem;
     display: flex;
     flex-direction: column;
@@ -635,10 +635,6 @@
 }
 
 @media (max-width: 767px) {
-    .comunidad-conversaciones-hero {
-        padding: 2.35rem 0 1.5rem;
-    }
-
     .comunidad-conversaciones-content {
         margin-top: -0.7rem;
     }
@@ -679,6 +675,7 @@
     }
 
     .comunidad-conversaciones-sideCard__stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 }

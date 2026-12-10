@@ -10,7 +10,7 @@
 .users-admin-hero {
     position: relative;
     overflow: hidden;
-    padding: 3.6rem 0 2.2rem;
+    padding: var(--page-hero-top) 0 var(--page-hero-bottom);
 }
 
 .users-admin-hero__bg {
@@ -506,16 +506,13 @@
 }
 
 @media (max-width: 992px) {
-    .users-admin-hero {
-        padding: 3.25rem 0 2rem;
-    }
-
     .users-admin-hero__content {
         grid-template-columns: 1fr;
     }
 
     .users-admin-hero__stats {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+        gap: 0.65rem;
     }
 
     .users-admin-grid {
@@ -552,10 +549,6 @@
 }
 
 @media (max-width: 576px) {
-    .users-admin-hero {
-        padding: 2.8rem 0 1.8rem;
-    }
-
     .users-admin-hero__eyebrow {
         font-size: 0.78rem;
     }

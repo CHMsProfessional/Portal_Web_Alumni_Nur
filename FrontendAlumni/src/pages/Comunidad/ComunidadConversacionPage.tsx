@@ -11,7 +11,6 @@ import {
     FaLock,
     FaLockOpen,
     FaPaperPlane,
-    FaPlug,
     FaRotateRight,
     FaTriangleExclamation,
     FaUserPen,
@@ -21,6 +20,7 @@ import {
 } from "react-icons/fa6";
 
 import "./ComunidadConversacionPage.css";
+import { contentMediaSrc } from "../../utils/media";
 
 import { Routes } from "../../routes/CONSTANTS";
 import { Comunidad } from "../../models/Comunidad/Comunidad";
@@ -32,38 +32,9 @@ import UserAlumniService from "../../services/alumni/UserAlumniService";
 import { ComunidadService } from "../../services/alumni/ComunidadService";
 import { ConversacionComunidadService } from "../../services/alumni/ConversacionComunidadService";
 import { MensajeConversacionService } from "../../services/alumni/MensajeConversacionService";
-import ConversationWebSocketService, {
-    ConversationStatusEvent,
-} from "../../services/alumni/ConversationWebSocketService";
+import ConversationWebSocketService from "../../services/alumni/ConversationWebSocketService";
 
-const getErrorMessage = (error: unknown): string => {
-    if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error &&
-        typeof (error as { response?: unknown }).response === "object" &&
-        (error as { response?: { data?: unknown } }).response?.data
-    ) {
-        const data = (error as { response?: { data?: unknown } }).response?.data;
-
-        if (typeof data === "string") return data;
-
-        if (typeof data === "object" && data !== null) {
-            const detail = (data as Record<string, unknown>).detail;
-            if (typeof detail === "string") return detail;
-
-            try {
-                return JSON.stringify(data, null, 2);
-            } catch {
-                return "Ocurrió un error inesperado al procesar la respuesta.";
-            }
-        }
-    }
-
-    if (error instanceof Error) return error.message;
-
-    return "Ocurrió un error inesperado.";
-};
+const operationError = "No se pudo completar la operación. Vuelve a intentarlo.";
 
 const normalizeText = (value?: string | null): string => value?.trim() ?? "";
 
@@ -117,6 +88,12 @@ const ComunidadConversacionPage = () => {
     const [pageError, setPageError] = useState<string>("");
     const [socketStatus, setSocketStatus] = useState<ConnectionStatus>("connecting");
     const [socketMessage, setSocketMessage] = useState<string>("");
+    const [attachment, setAttachment] = useState<File | null>(null);
+    const [editingId, setEditingId] = useState<number | null>(null);
+    const [editText, setEditText] = useState("");
+    const fileInput = useRef<HTMLInputElement>(null);
+    const viewGeneration = useRef(0);
+    const eventsDuringLoad = useRef<MensajeConversacion[] | null>(null);
     const [input, setInput] = useState<string>("");
     const [typingUserId, setTypingUserId] = useState<number | null>(null);
     const [stateAction, setStateAction] = useState<ConversationStateAction>(null);
@@ -124,24 +101,21 @@ const ComunidadConversacionPage = () => {
     const socketServiceRef = useRef<ConversationWebSocketService | null>(null);
     const typingTimeoutRef = useRef<number | null>(null);
     const messagesContainerRef = useRef<HTMLDivElement | null>(null);
-    const conversacionRef = useRef<ConversacionComunidad | null>(null);
 
     const usuario = perfil?.usuario ?? null;
-    const usuarioId = usuario?.id ?? null;
+    const usuarioId = usuario?.user?.id ?? null;
+    const perfilId = usuario?.id ?? null;
 
-    useEffect(() => {
-        conversacionRef.current = conversacion;
-    }, [conversacion]);
 
     const pertenece = useMemo(() => {
-        if (!comunidad || !usuarioId) return false;
+        if (!comunidad || !perfilId) return false;
 
         if (typeof comunidad.pertenece_usuario_actual === "boolean") {
             return comunidad.pertenece_usuario_actual;
         }
 
-        return (comunidad.usuarios ?? []).includes(usuarioId);
-    }, [comunidad, usuarioId]);
+        return (comunidad.usuarios ?? []).includes(perfilId);
+    }, [comunidad, perfilId]);
 
     const estaAbierta = useMemo(() => {
         if (!conversacion) return false;
@@ -186,7 +160,9 @@ const ComunidadConversacionPage = () => {
     };
 
     const mergeMensaje = (nuevoMensaje: MensajeConversacion) => {
+        eventsDuringLoad.current?.push(nuevoMensaje);
         setMensajes((prev) => {
+            if (nuevoMensaje.estado === "ELIMINADO") return prev.filter(item => item.id !== nuevoMensaje.id);
             const exists = prev.some((item) => item.id === nuevoMensaje.id);
             if (exists) {
                 return prev.map((item) =>
@@ -211,177 +187,33 @@ const ComunidadConversacionPage = () => {
         clearTypingIndicator();
     };
 
-    const syncConversationState = (
-        nextConversation: ConversacionComunidad,
-        detail?: string
-    ) => {
-        setConversacion(nextConversation);
-
-        const nextIsOpen =
-            nextConversation.estado === "ABIERTA" && nextConversation.activa !== false;
-
-        if (detail) {
-            setSocketMessage(detail);
-        } else if (!nextIsOpen) {
-            setSocketMessage("La conversación fue cerrada. Solo queda disponible para lectura.");
-        } else {
-            setSocketMessage("La conversación fue reabierta y vuelve a admitir mensajes.");
-        }
-
-        if (!nextIsOpen) {
-            setSocketStatus("closed");
-            closeSocket();
-        } else {
-            setSocketStatus("reconnecting");
-        }
-    };
-
-    const handleSocketEstado = (event: ConversationStatusEvent) => {
-        const estado = event?.estado;
-        const detail = event?.detail ?? "";
-
-        if (detail) {
-            setSocketMessage(detail);
-        }
-
-        if (estado === "CERRADA") {
-            setConversacion((prev) =>
-                prev
-                    ? {
-                        ...prev,
-                        estado: "CERRADA",
-                        activa: true,
-                        puede_escribir: false,
-                        puede_cerrar: false,
-                        puede_reabrir: true,
-                    }
-                    : prev
-            );
-            setSocketStatus("closed");
-            closeSocket();
-            return;
-        }
-
-        if (estado === "ABIERTA") {
-            setConversacion((prev) =>
-                prev
-                    ? {
-                        ...prev,
-                        estado: "ABIERTA",
-                        activa: true,
-                        puede_escribir: true,
-                        puede_cerrar: true,
-                        puede_reabrir: false,
-                    }
-                    : prev
-            );
-            setSocketStatus("connected");
-            setSocketMessage("La conversación volvió a estar disponible en tiempo real.");
-        }
+    const handleSocketEstado = () => {
+        void cargarPagina(true);
     };
 
     const connectSocket = () => {
         closeSocket();
-
-        if (!Number.isFinite(conversationId) || conversationId <= 0) {
-            setSocketStatus("error");
-            setSocketMessage("El identificador de la conversación no es válido.");
-            return;
-        }
-
-        const conversacionActual = conversacionRef.current;
-        const abierta =
-            conversacionActual?.estado === "ABIERTA" && conversacionActual?.activa !== false;
-
-        if (!abierta) {
-            setSocketStatus("closed");
-            setSocketMessage("La conversación está cerrada. El chat permanece en modo lectura.");
-            return;
-        }
-
         const service = new ConversationWebSocketService();
         socketServiceRef.current = service;
-
-        setSocketStatus((prev) => (prev === "disconnected" ? "reconnecting" : "connecting"));
-        setSocketMessage("Conectando conversación en tiempo real...");
-
+        setSocketStatus("connecting");
         service.connect(conversationId, {
             onOpen: () => {
-                const currentConversation = conversacionRef.current;
-                const isOpen =
-                    currentConversation?.estado === "ABIERTA" &&
-                    currentConversation?.activa !== false;
-
-                if (isOpen) {
-                    setSocketStatus("connected");
-                    setSocketMessage("Canal en tiempo real conectado.");
-                } else {
-                    setSocketStatus("closed");
-                    setSocketMessage(
-                        "La conversación está cerrada. El chat permanece en modo lectura."
-                    );
-                    closeSocket();
-                }
+                setSocketStatus("connected");
+                setSocketMessage("");
+                void cargarPagina(true);
             },
-            onMensaje: (mensaje) => {
-                mergeMensaje(mensaje);
-                setConversacion((prev) =>
-                    prev
-                        ? {
-                            ...prev,
-                            ultimo_mensaje_at: mensaje.fecha_envio ?? prev.ultimo_mensaje_at,
-                            total_mensajes: Math.max(
-                                (prev.total_mensajes ?? 0) + 1,
-                                mensajes.length + 1
-                            ),
-                        }
-                        : prev
-                );
-            },
-            onEscribiendo: (userId) => {
-                if (typeof userId === "number" && userId !== usuarioId) {
-                    setTypingUserId(userId);
-
-                    if (typingTimeoutRef.current) {
-                        window.clearTimeout(typingTimeoutRef.current);
-                    }
-
-                    typingTimeoutRef.current = window.setTimeout(() => {
-                        setTypingUserId(null);
-                    }, 1800);
-                }
+            onMensaje: mergeMensaje,
+            onEscribiendo: (id) => {
+                if (!id || id === usuarioId) return;
+                clearTypingIndicator();
+                setTypingUserId(id);
+                typingTimeoutRef.current = window.setTimeout(() => setTypingUserId(null), 1800);
             },
             onEstadoConversacion: handleSocketEstado,
-            onAuthExpired: () => {
-                setSocketStatus("expired");
-                setSocketMessage("La sesión del socket expiró. Intenta reconectar.");
-            },
-            onForbidden: () => {
-                setSocketStatus("forbidden");
-                setSocketMessage("No tienes permisos para acceder a esta conversación.");
-            },
-            onNotFound: () => {
-                setSocketStatus("not-found");
-                setSocketMessage("La conversación no existe o no está disponible.");
-            },
-            onConversationUnavailable: () => {
-                setSocketStatus("closed");
-                setSocketMessage("La conversación no admite nuevos mensajes en este momento.");
-                closeSocket();
-            },
-            onError: () => {
-                setSocketStatus("error");
-                setSocketMessage("Ocurrió un error en la conexión del WebSocket.");
-            },
-            onClose: () => {
-                setSocketStatus((prev) => {
-                    if (prev === "closed") return prev;
-                    if (prev === "forbidden" || prev === "not-found" || prev === "expired") {
-                        return prev;
-                    }
-                    return "disconnected";
-                });
-            },
+            onAuthExpired: () => { setSocketStatus("expired"); setSocketMessage("Vuelve a iniciar sesión."); },
+            onForbidden: () => setSocketStatus("forbidden"),
+            onNotFound: () => setSocketStatus("not-found"),
+            onClose: () => setSocketStatus("reconnecting"),
         });
     };
 
@@ -397,6 +229,9 @@ const ComunidadConversacionPage = () => {
             return;
         }
 
+        const generation = ++viewGeneration.current;
+        const updates: MensajeConversacion[] = [];
+        eventsDuringLoad.current = updates;
         if (silent) {
             setRefreshing(true);
         } else {
@@ -416,6 +251,7 @@ const ComunidadConversacionPage = () => {
                 }),
             ]);
 
+            if (generation !== viewGeneration.current) return;
             if (conversacionData?.comunidad !== comunidadId) {
                 throw new Error("La conversación no pertenece a la comunidad solicitada.");
             }
@@ -423,14 +259,17 @@ const ComunidadConversacionPage = () => {
             setPerfil(perfilData ?? null);
             setComunidad(comunidadData ?? null);
             setConversacion(conversacionData ?? null);
-            setMensajes(mensajesData ?? []);
-
-            if (silent) {
-                setSocketMessage("Datos actualizados sin recargar toda la vista.");
+            const current = new Map((mensajesData ?? []).map(message => [message.id, message]));
+            for (const update of updates) {
+                if (update.estado === "ELIMINADO") current.delete(update.id);
+                else current.set(update.id, update);
             }
+            setMensajes([...current.values()]);
+
+
         } catch (err) {
-            console.error("Error al cargar la conversación:", err);
-            const message = getErrorMessage(err);
+            if (generation !== viewGeneration.current) return;
+            const message = operationError;
 
             if (silent) {
                 setSocketMessage(message);
@@ -438,33 +277,27 @@ const ComunidadConversacionPage = () => {
                 setPageError(message);
             }
         } finally {
-            if (silent) {
+            if (generation === viewGeneration.current) {
+                eventsDuringLoad.current = null;
                 setRefreshing(false);
-            } else {
                 setLoading(false);
             }
         }
     };
 
     useEffect(() => {
+        setMensajes([]);
+        setInput("");
+        setAttachment(null);
+        setEditingId(null);
         void cargarPagina();
+        return () => { viewGeneration.current++; };
     }, [comunidadId, conversationId]);
 
     useEffect(() => {
-        if (!loading && !pageError && conversacion) {
-            if (conversacion.estado === "ABIERTA" && conversacion.activa !== false) {
-                connectSocket();
-            } else {
-                closeSocket();
-                setSocketStatus("closed");
-                setSocketMessage("La conversación está cerrada. El chat permanece en modo lectura.");
-            }
-        }
-
-        return () => {
-            closeSocket();
-        };
-    }, [loading, pageError, conversacion?.id, conversacion?.estado, conversacion?.activa]);
+        if (!loading && conversacion?.id === conversationId && pertenece) connectSocket();
+        return closeSocket;
+    }, [loading, conversationId, conversacion?.id, pertenece]);
 
     useEffect(() => {
         scrollMessagesToBottom("auto");
@@ -473,30 +306,37 @@ const ComunidadConversacionPage = () => {
     const handleSendMessage = async () => {
         const contenido = normalizeText(input);
 
-        if (!contenido || sending) return;
-
-        if (!puedeEscribir || !estaAbierta) {
-            setSocketStatus("closed");
-            setSocketMessage("La conversación está cerrada o no tienes permiso para escribir.");
-            return;
-        }
-
-        if (!socketServiceRef.current || !socketServiceRef.current.isConnected()) {
-            setSocketStatus("error");
-            setSocketMessage("El socket no está conectado. Intenta reconectar.");
-            return;
-        }
-
+        if ((!contenido && !attachment) || sending || !puedeEscribir) return;
+        setSending(true);
         try {
-            setSending(true);
-            socketServiceRef.current.sendMessage(contenido);
+            const result = await MensajeConversacionService.create({
+                conversacion: conversationId, contenido,
+                imagen: attachment?.type.startsWith("image/") ? attachment : null,
+                archivo: attachment && !attachment.type.startsWith("image/") ? attachment : null,
+            });
+            mergeMensaje(result);
             setInput("");
-        } catch (error) {
-            setSocketStatus("error");
-            setSocketMessage(getErrorMessage(error));
+            setAttachment(null);
+            if (fileInput.current) fileInput.current.value = "";
+            setSocketMessage("");
+        } catch (err) {
+            setSocketMessage(operationError);
         } finally {
             setSending(false);
         }
+    };
+
+    const updateMessage = async (id: number, remove = false) => {
+        if (remove && !window.confirm("¿Eliminar este mensaje?")) return;
+        try {
+            if (remove) {
+                await MensajeConversacionService.delete(id);
+                mergeMensaje({id, estado: "ELIMINADO"});
+            } else {
+                mergeMensaje(await MensajeConversacionService.patch(id, {contenido: editText.trim()}));
+            }
+            setEditingId(null);
+        } catch (err) { setSocketMessage(operationError); }
     };
 
     const handleTyping = (value: string) => {
@@ -519,22 +359,11 @@ const ComunidadConversacionPage = () => {
 
             const actualizada = await ConversacionComunidadService.cerrar(conversacion.id);
 
-            syncConversationState(
-                {
-                    ...actualizada,
-                    estado: "CERRADA",
-                    activa: true,
-                    puede_escribir: false,
-                    puede_cerrar: false,
-                    puede_reabrir: true,
-                },
-                "La conversación fue cerrada correctamente."
-            );
-
+            setConversacion(actualizada);
             setInput("");
             clearTypingIndicator();
         } catch (error) {
-            setSocketMessage(getErrorMessage(error));
+            setSocketMessage(operationError);
         } finally {
             setStateAction(null);
         }
@@ -548,25 +377,9 @@ const ComunidadConversacionPage = () => {
 
             const actualizada = await ConversacionComunidadService.reabrir(conversacion.id);
 
-            const actualizadaNormalizada: ConversacionComunidad = {
-                ...actualizada,
-                estado: "ABIERTA",
-                activa: true,
-                puede_escribir: true,
-                puede_cerrar: true,
-                puede_reabrir: false,
-            };
-
-            syncConversationState(
-                actualizadaNormalizada,
-                "La conversación fue reabierta correctamente."
-            );
-
-            setTimeout(() => {
-                connectSocket();
-            }, 50);
+            setConversacion(actualizada);
         } catch (error) {
-            setSocketMessage(getErrorMessage(error));
+            setSocketMessage(operationError);
         } finally {
             setStateAction(null);
         }
@@ -687,11 +500,6 @@ const ComunidadConversacionPage = () => {
                 <div className="container">
                     <div className="comunidad-conversacion-hero__top">
                         <div className="comunidad-conversacion-hero__left">
-                            <span className="comunidad-conversacion-hero__eyebrow">
-                                <FaComments />
-                                Conversación en tiempo real
-                            </span>
-
                             <h1 className="comunidad-conversacion-hero__title">
                                 {conversacion.titulo}
                             </h1>
@@ -792,17 +600,7 @@ const ComunidadConversacionPage = () => {
                                 </button>
                             )}
 
-                            {estaAbierta && (
-                                <button
-                                    type="button"
-                                    className="nur-btn nur-btn--secondary"
-                                    onClick={connectSocket}
-                                    disabled={stateAction !== null || refreshing}
-                                >
-                                    <FaPlug />
-                                    <span>Reconectar socket</span>
-                                </button>
-                            )}
+
                         </div>
                     </div>
                 </div>
@@ -822,7 +620,7 @@ const ComunidadConversacionPage = () => {
                                     </div>
 
                                     <div className="comunidad-conversacion-sideCard__item">
-                                        <span className="label">Mensajes cargados</span>
+                                        <span className="label">Mensajes</span>
                                         <span className="value">{mensajesOrdenados.length}</span>
                                     </div>
 
@@ -873,16 +671,12 @@ const ComunidadConversacionPage = () => {
                             <div className="comunidad-conversacion-chat__header">
                                 <div>
                                     <h2>Mensajes</h2>
-                                    <p>
-                                        Vista conectada al nuevo flujo por conversación con
-                                        WebSocket específico por sala.
-                                    </p>
                                 </div>
 
                                 <div className="comunidad-conversacion-chat__badges">
                                     <span className="comunidad-conversacion-chat__badge">
                                         <FaCircleCheck />
-                                        {pertenece ? "Miembro validado" : "Sin membresía detectada"}
+                                        {pertenece ? "Miembro" : "Solo lectura"}
                                     </span>
                                 </div>
                             </div>
@@ -897,13 +691,13 @@ const ComunidadConversacionPage = () => {
                                         <h3>Aún no hay mensajes</h3>
                                         <p>
                                             {puedeEscribir
-                                                ? "Esta conversación todavía no tiene actividad. Envía el primer mensaje para probar el canal en tiempo real."
+                                                ? "Esta conversación todavía no tiene actividad. Envía el primer mensaje."
                                                 : "Esta conversación todavía no tiene actividad y actualmente está en modo lectura."}
                                         </p>
                                     </div>
                                 ) : (
                                     mensajesOrdenados.map((mensaje) => {
-                                        const isMine = mensaje.autor_id === usuarioId;
+                                        const isMine = usuarioId !== null && mensaje.autor_id === usuarioId;
 
                                         return (
                                             <article
@@ -928,7 +722,17 @@ const ComunidadConversacionPage = () => {
                                                 </div>
 
                                                 <div className="comunidad-conversacion-message__bubble">
-                                                    <p>{mensaje.contenido || "Mensaje sin contenido."}</p>
+                                                    {editingId === mensaje.id ? <form onSubmit={e => { e.preventDefault(); if (mensaje.id) void updateMessage(mensaje.id); }}>
+                                                        <input aria-label="Texto del mensaje" value={editText} onChange={e => setEditText(e.target.value)} />
+                                                        <button type="submit" disabled={!editText.trim()}>Guardar</button>
+                                                        <button type="button" onClick={() => setEditingId(null)}>Cancelar</button>
+                                                    </form> : mensaje.contenido && <p>{mensaje.contenido}{mensaje.editado && <small> · editado</small>}</p>}
+                                                    {mensaje.imagen && <a href={contentMediaSrc(mensaje.imagen)} target="_blank" rel="noreferrer"><img src={contentMediaSrc(mensaje.imagen)} alt="Imagen compartida" style={{maxWidth:"100%",maxHeight:260}} /></a>}
+                                                    {mensaje.archivo && <a href={contentMediaSrc(mensaje.archivo)} target="_blank" rel="noreferrer">Abrir archivo adjunto</a>}
+                                                    {mensaje.id && editingId !== mensaje.id && <div>
+                                                        {isMine && <button className="btn btn-link btn-sm" onClick={() => { setEditingId(mensaje.id!); setEditText(mensaje.contenido ?? ""); }}>Editar</button>}
+                                                        {usuarioId !== null && conversacion?.creador_id === usuarioId && <button className="btn btn-link btn-sm" onClick={() => void updateMessage(mensaje.id!, true)}>Eliminar</button>}
+                                                    </div>}
                                                 </div>
                                             </article>
                                         );
@@ -957,12 +761,12 @@ const ComunidadConversacionPage = () => {
                                     <>
                                         <textarea
                                             className="comunidad-conversacion-chat__input"
-                                            rows={3}
+                                            rows={2}
                                             value={input}
                                             onChange={(e) => handleTyping(e.target.value)}
-                                            placeholder="Escribe un mensaje para probar el WebSocket nuevo..."
+                                            placeholder="Escribe un mensaje…"
                                             disabled={
-                                                socketStatus !== "connected" ||
+
                                                 sending ||
                                                 refreshing ||
                                                 stateAction !== null
@@ -971,8 +775,7 @@ const ComunidadConversacionPage = () => {
 
                                         <div className="comunidad-conversacion-chat__actions">
                                             <small>
-                                                Esta iteración inicial envía texto en tiempo real. Los
-                                                adjuntos se integran después.
+                                                <label>Adjuntar archivo <input ref={fileInput} type="file" disabled={sending} onChange={e => setAttachment(e.target.files?.[0] ?? null)} /></label>
                                             </small>
 
                                             <button
@@ -983,8 +786,8 @@ const ComunidadConversacionPage = () => {
                                                     sending ||
                                                     refreshing ||
                                                     stateAction !== null ||
-                                                    socketStatus !== "connected" ||
-                                                    normalizeText(input).length === 0
+
+                                                    (!attachment && normalizeText(input).length === 0)
                                                 }
                                             >
                                                 {sending ? (
